@@ -1,0 +1,36 @@
+name: Publish to npm
+
+# Push a tag that matches package.json: git tag v0.1.0 && git push origin v0.1.0
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+          scope: "@vessel-dsp"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - name: The tag matches the package version
+        run: |
+          expected="v$(node -p "require('./package.json').version")"
+          test "$expected" = "$GITHUB_REF_NAME" || { echo "::error::Tag $GITHUB_REF_NAME does not match package.json ($expected)"; exit 1; }
+      - run: bun install --frozen-lockfile
+      # `prepublishOnly` runs the types and the tests, `prepack` builds. No --provenance: npm refuses it from a private repository.
+      - run: npm publish --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
