@@ -4,8 +4,6 @@ Lets an AI agent (Claude, Cursor, VS Code, or anything else that speaks [MCP](ht
 pedal circuit, check that it makes sound, and save it as a project in your [Vessel DSP](https://vesseldsp.com) account. You
 then open it in the browser to hear it, change it, and lay out the board and the box.
 
-> **Status:** the package is not on npm yet. Until it is, build it from this repository (see below).
-
 `check_circuit`, `get_circuit_guide`, `get_format_docs`, `search_projects` and `get_project` need no account and no key.
 
 ## Install
@@ -44,17 +42,6 @@ then restart the app:
   }
 }
 ```
-
-### Before the package is on npm
-
-```
-git clone https://github.com/vessel-dsp/mcp.git
-cd mcp
-bun install
-bun run build
-```
-
-Then use `node` as the command and the full path of `dist/index.js` as its only argument, in place of `npx -y @vessel-dsp/mcp`.
 
 Then ask, for example: "Design a simple one-transistor fuzz, check it, and save it to my Vessel DSP account."
 
