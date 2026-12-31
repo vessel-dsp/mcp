@@ -74,6 +74,7 @@ Rules:
 - Diodes, transistors and op-amps need a real PartNumber, such as 1N4148, 2N3904 or TL072. Give an op-amp one part per amplifier.
 - A dual op-amp such as TL072 is two \`opamp\` parts, each with its own supply pins.
 - Leave space between parts: 80 to 120 units. Input on the left, output on the right, supply at the top, ground at the bottom.
+- For anything not covered here, such as switches, LEDs or DSP chips, read get_format_docs.
 - Call check_circuit before create_project, and fix what it reports.
 
 What the check means: the circuit is simulated, not built. Tell the user that it can still fail on the bench because of a wrong

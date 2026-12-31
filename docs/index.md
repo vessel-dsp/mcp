@@ -1,0 +1,409 @@
+# Supported Formats
+
+`@vessel-dsp/core` converts source files through `CircuitDocument` and target-specific serializers.
+
+| Format | Extension | Support |
+| --- | --- | --- |
+| VesselDSP Source | `.vdsp`, `.yaml` | Project-native `circuit-interchange/v2`, `circuit-interchange/v3`, and `circuit-interchange/v4` YAML documents for source-visible, simulatable CircuitDocument graphs. |
+| LTspice | `.asc` | Parsed and serialized as schematic data. |
+| LiveSPICE | `.schx` | Parsed and serialized as schematic data. |
+| DipTrace schematic | `.dchxml` | Import only. Converted to a `CircuitDocument`; serializing to `.dchxml` is not supported. |
+| tscircuit Circuit JSON | `.circuit.json` | Imported and exported using official `circuit-json` schema validation. |
+| Legacy SPICE netlist | `.cir`, `.net`, `.spice` | Connectivity parser and serializer support outside the v1 bidirectional Circuit JSON contract. |
+
+`.vsdp` and `.asr` are treated as typos, not aliases.
+
+Board layouts are not circuit formats. A veroboard (`.vero`), perfboard
+(`.perf`), or PCB (`.pcb`) layout is a separate text file with a JSON sidecar
+that sits beside the `.vdsp`, and `@vessel-dsp/core` does not read or write it.
+See [Board Files](https://vessel-dsp.github.io/core/formats/boards/). The box is a separate file too, the
+[`.enclosure` file](https://vessel-dsp.github.io/core/formats/enclosure/).
+
+## Reading and writing `.vdsp`
+
+A `.vdsp` is YAML, but the reader accepts a strict subset of it:
+
+- Block mappings and block sequences, indented with spaces. Tabs are refused.
+- Scalars: plain, double-quoted, single-quoted, numbers, `true`, `false`, `null`.
+- The only flow collections are the empty `[]` and `{}`. A list such as
+  `[a, b]` or a map such as `{x: 0}` is refused, so write them as block lines.
+- A duplicate mapping key is an error, not a silent override.
+
+`parseCircuitDocumentFile()` parses a `.vdsp` or `.yaml` file by its filename.
+`validateVdspCircuitDocumentSchema(source)` parses and validates in one call and
+returns either the document with its warnings or the schema errors.
+
+## Interchange versions (v2, v3, v4)
+
+`.vdsp` files declare their schema in the top-level `schema` field. The parser
+accepts `circuit-interchange/v2`, `circuit-interchange/v3`, and
+`circuit-interchange/v4`; anything else, including `circuit-interchange/v1`, is
+refused with `unsupported interchange schema: <schema>`.
+
+| Schema | `audio` block | Notes |
+| --- | --- | --- |
+| v2 | Refused (`audio: requires schema circuit-interchange/v3`) | v3-only top-level fields such as `mechanical` are refused the same way (`mechanical: requires schema circuit-interchange/v3`). |
+| v3 | Optional, validated when present | Inside the block, `audio.bypass` is required: the literal `"none"` or an object with `switch` and `engagedPosition`. |
+| v4 | Required (missing block: `audio: required by schema circuit-interchange/v4. Declare audio.input, audio.output and audio.bypass ...`) | v4 is a superset of v3: every v3 field is legal in a v4 document. |
+
+`audio.input` and `audio.output` each hold a component id, or a non-empty
+ordered array of component ids for a multi-channel port (array order is channel
+order; duplicates are refused). `audio.bypass` is the literal `"none"` when the
+circuit has no bypass switch, or an object naming the switch component and the
+position at which the effect is engaged:
+
+```yaml
+audio:
+  input: R1
+  output: R2
+  bypass: none
+```
+
+```yaml
+audio:
+  input: R1
+  output: R2
+  bypass:
+    switch: SW1
+    engagedPosition: on
+```
+
+### Multi-channel ports: `audio.inputs` / `audio.outputs`
+
+A multi-input pedal (a four-input mixer, say) declares each jack by name with
+`audio.inputs` / `audio.outputs`: an ordered array of `{ id, label? }` objects,
+one per channel, in channel order. `id` is a component id; `label` is the
+optional panel-facing name printed beside the jack. As with the scalar form, a
+repeated id is refused — array order is channel order, so the same jack twice is
+a defect, not a stereo pair.
+
+```yaml
+audio:
+  inputs:
+    - id: JIN1
+      label: "1"
+    - id: JIN2
+      label: "2"
+    - id: JIN3
+      label: "3"
+    - id: JIN4
+      label: "4"
+  outputs:
+    - id: JOUT
+      label: "A"
+  bypass: none
+```
+
+The labelled form wins over the legacy scalar field when both are present: the
+parser still sets `input`/`output` to the channel ids, so a consumer that only
+knows the scalar field keeps working, and the serializer prefers `inputs` /
+`outputs` when reserializing.
+
+A one-input / one-output pedal declares neither, so its compiled program carries
+no `inputChannels` / `outputChannels` and is byte-identical to a program compiled
+before multi-channel audio existed. A multi-channel program's runtime renders
+through `processBlockMulti(inputs, outputs)` (each input channel's samples reach
+exactly the jack that channel declares). This is supported on the held solve path
+(`oversample: 1`, or a non-power-of-two factor that holds); the band-limited
+(resampled) and Lobatto paths interpolate one signal and are not yet per-channel.
+The WASM engine does not yet expose `processBlockMulti`: its C++ `InputSource`
+stamp reads a scalar input, so multi-channel rendering there needs the input
+vector threaded through the solver and a rebuilt binary — the reference runtime
+is the supported multi-channel path today.
+
+A parsed document carries its schema in `CircuitDocument.interchangeSchema`,
+so it reserializes with the same schema string: v2 stays v2, v3 stays v3, v4
+stays v4. A constructed document has no parsed schema, so the serializer
+infers one: `circuit-interchange/v3` when the document has an `audio` block or
+v3-only fields (`mechanical`, `appearance`, `build`, `bom`, `partProfiles`,
+`simulationProfiles`, `footprints`, `offBoardWiring`, `boards`, `power`, or v3
+panel fields), otherwise `circuit-interchange/v2`. The serializer never writes
+v4 for a constructed document; v4 output comes from parsing a v4 file.
+
+Minimal valid v4 document (a voltage divider with the required `audio` block):
+
+```yaml
+schema: circuit-interchange/v4
+metadata:
+  name: Minimal v4
+  description: Smallest valid v4 document with the required audio block.
+  partNumber: ""
+audio:
+  input: R1
+  output: R2
+  bypass: none
+source:
+  format: interchange
+  filename: minimal-v4.vdsp
+components:
+  - id: R1
+    kind: resistor
+    name: R1
+    origin:
+      x: 0
+      y: 0
+    rotation: 0
+    flipped: false
+    terminals:
+      - name: a
+        node: 1
+        position:
+          x: 0
+          y: -10
+      - name: b
+        node: 2
+        position:
+          x: 0
+          y: 10
+    properties:
+      Resistance:
+        raw: "10k"
+        value: 10000
+        unit: ""
+  - id: R2
+    kind: resistor
+    name: R2
+    origin:
+      x: 0
+      y: 30
+    rotation: 0
+    flipped: false
+    terminals:
+      - name: a
+        node: 2
+        position:
+          x: 0
+          y: 20
+      - name: b
+        node: 0
+        position:
+          x: 0
+          y: 40
+    properties:
+      Resistance:
+        raw: "10k"
+        value: 10000
+        unit: ""
+  - id: GND1
+    kind: ground
+    name: GND1
+    origin:
+      x: 0
+      y: 50
+    rotation: 0
+    flipped: false
+    terminals:
+      - name: t
+        node: 0
+        position:
+          x: 0
+          y: 50
+    properties: {}
+nodes:
+  - id: 0
+    name: GND
+    isGround: true
+    members:
+      - componentId: R2
+        terminalName: b
+      - componentId: GND1
+        terminalName: t
+  - id: 1
+    name: VIN
+    isGround: false
+    members:
+      - componentId: R1
+        terminalName: a
+  - id: 2
+    name: VOUT
+    isGround: false
+    members:
+      - componentId: R1
+        terminalName: b
+      - componentId: R2
+        terminalName: a
+wires: []
+directives: []
+diagnostics: []
+rawAttributes:
+  format: interchange
+```
+
+Parsing that file with `parseCircuitDocumentFile` and serializing it back with
+`serializeVdspCircuitDocument` returns a `circuit-interchange/v4` document with
+the same `audio` block. These are the first lines of the output, which continues
+with every component, node, and wire:
+
+```yaml
+schema: circuit-interchange/v4
+metadata:
+  name: "Minimal v4"
+  description: "Smallest valid v4 document with the required audio block."
+  partNumber: ""
+source:
+  format: interchange
+  filename: minimal-v4.vdsp
+audio:
+  input: R1
+  output: R2
+  bypass: none
+```
+
+## VDSP source-visible role
+
+`.vdsp` is the portable circuit document a host can render as a schematic and
+lower into a simulator/runtime. It should preserve source-visible component
+identity, schematic layout, reference labels, controls, and boundary metadata so
+users can inspect what was modeled and what was lowered. Host runtimes may map
+source-visible sections to compact MNA, reusable kernels, macro DSP, or
+view-only evidence, but those lowerings should not erase the source-facing
+schematic semantics.
+
+Keep provenance-only material outside the portable `.vdsp`: source-trace
+ledgers, private artifact paths, source hashes, and packet-local evidence belong
+in the consuming project's README, catalog, validation, or source-boundary
+metadata.
+
+## Semantic controls
+
+`.vdsp` control metadata separates user-visible labels from machine-facing
+runtime roles. Visible labels remain source-faithful free text. Semantic
+compiler roles use `ControlRole` on source component properties and
+`controlInterfaces[].controlRole` in structured metadata.
+
+`ControlRole` is optional so uploaded schematics can remain source/read-only
+documents. When present, core validates it against the canonical lower-kebab
+role registry exported as `CONTROL_ROLE_VALUES`. An unknown role (for example
+`ControlRole: turbo-boost` on a component) is reported with the diagnostic code
+`invalid-control-role`: severity `warning` from plain `validateDocument()`,
+promoted to severity `error` when callers validate with
+`validateDocument(document, { playbackClaim: true })`. The same code and
+promotion apply to unknown `controlInterfaces[].controlRole` values.
+
+Use `deviceInterface.controls[].role` for UI/control grouping tokens, not
+compiler semantic roles. That field continues to use lower-kebab open tokens
+such as `gain`, `tone`, or `input-level`.
+
+[VDSP Interface and Panel](https://vessel-dsp.github.io/core/formats/interface/) documents the interface
+blocks themselves: `device`, `deviceInterface`, `controlGroups`,
+`controlContexts`, `controlInterfaces`, `controlOutputs`, and `panel`.
+
+## DipTrace import
+
+`parseCircuitDocumentFile(source, { filename: "pedal.dchxml" })` imports a
+DipTrace schematic. Every kind decision cites a discriminating feature of the
+source (the library symbol's whole name, the reference designator class, the
+pin names), and anything the source does not state is left unstated instead of
+guessed. A part the importer cannot classify becomes `kind: unsupported` with a
+typed diagnostic, and it stays in the document.
+
+Two facts the file does not carry are supplied by the caller:
+
+- **Supply voltage.** The default is 9 V, reported as `supply-assumed`.
+- **Pot taper.** A printed marking stays source provenance and `Taper` is left
+  unset, reported as `taper-marking-recorded`. Passing `taperConvention: "alps"`
+  maps the markings `A`, `B`, and `C` to `log`, `linear`, and `reverse-log`.
+
+The importer also proposes the document's `audio` block from the input and
+output jacks (`audio-proposed`, `audio-ports-unresolved`) and states
+`bypass: none` when it finds no bypass switch (`bypass-none`).
+
+`parseCircuitDocumentFile()` uses the defaults and returns only the document. To
+set `supplyVolts` or `taperConvention`, or to read the diagnostics, call the
+two steps yourself:
+
+```ts
+import { convertDipTrace, parseDipTraceSchematic } from "@vessel-dsp/core";
+
+const model = parseDipTraceSchematic(dchxmlText);
+const { document, refusal, diagnostics } = convertDipTrace(model, {
+  supplyVolts: 12,
+  taperConvention: "alps",
+});
+```
+
+`document` is `null` and `refusal` names the reason when the file cannot be
+converted. Each diagnostic has a stable `code`, a `message`, and the
+`componentId` it concerns. The imported document has no parsed schema, so it
+serializes as `circuit-interchange/v3`.
+
+## Circuit JSON contract
+
+The v1 bidirectional Circuit JSON contract covers `.vdsp`, `.asc`, `.schx`, and `.circuit.json`.
+
+Supported Circuit JSON import elements include:
+
+- `source_project_metadata`
+- `source_component`
+- `source_port`
+- `source_net`
+- `source_trace`
+- `schematic_component`
+- `schematic_port`
+- `schematic_trace`
+- directive-style `schematic_text` values prefixed with `!`
+
+Unsupported PCB, fabrication, BOM, or simulation-only Circuit JSON elements must not be silently converted into schematic data. Import and export paths should emit diagnostics when data is unsupported, synthesized, or lossy.
+
+## VDSP v3 build data
+
+`.vdsp` v3, and v4 as its superset, can preserve reviewed physical build
+metadata:
+
+- mechanical envelopes (`mechanical`)
+- BOM rows (`bom`)
+- embedded part profiles (`partProfiles`) and simulation profiles
+  (`simulationProfiles`)
+- off-board wiring (`offBoardWiring`)
+- panel drill placement (`panel`, see [VDSP Interface and Panel](https://vessel-dsp.github.io/core/formats/interface/))
+- power topology (`power`, see [Programs and Firmware](https://vessel-dsp.github.io/core/formats/programs-and-firmware/#power-domains))
+
+### Board layouts live in board files
+
+A veroboard, perfboard, or PCB layout is not part of the `.vdsp`. It is its own
+[board file](https://vessel-dsp.github.io/core/formats/boards/) beside the circuit. The v3 blocks that used
+to embed board data (`boards[]`, `footprints`, `build`, and
+`mechanical.internalBoard`) are deprecated and are being removed from core.
+Existing files that carry them still parse and round-trip, but do not write
+them into new documents.
+
+It can also preserve self-contained visual design metadata at top-level
+`appearance`. The `appearance.kind` field is required inside that block and is
+mutually exclusive:
+
+```yaml
+appearance:
+  kind: stompbox
+  enclosure:
+    color: "#f8fafc"
+    strokeColor: "#111827"
+```
+
+```yaml
+appearance:
+  kind: amp
+  enclosureColor: "#334155"
+  appearance:
+    controlPanelColor: "#f8fafc"
+```
+
+`validateDocument()` reports mixed or invalid appearance kinds with
+`appearance-invalid`, and `.vdsp` parsing rejects a block that combines
+stompbox-only and amp-only appearance data.
+
+Converting v3 documents to formats that cannot preserve these fields errors by default. Use `convertCircuitDocumentFileWithReport()` with `lossPolicy: "drop-with-diagnostics"` only when lossy export is intentional.
+
+## Further reading
+
+- [VDSP Interface and Panel](https://vessel-dsp.github.io/core/formats/interface/) documents the device,
+  control, group, external-jack, and panel blocks.
+- [Circuit Vocabulary](https://vessel-dsp.github.io/core/formats/vocabulary/) documents the canonical keys
+  for taper, polarity, and LED colour, and the `devices` and `windings`
+  constructs.
+- [Programs and Firmware](https://vessel-dsp.github.io/core/formats/programs-and-firmware/) documents the
+  `.vdsp` declarations for DSP programs, routers, scanned and tapped
+  parameters, microcontroller firmware rules, terminal roles, and power
+  topology.
+- [Board Files](https://vessel-dsp.github.io/core/formats/boards/) documents the `.vero`, `.perf`, and
+  `.pcb` layout files and their sidecars.
+- [Enclosure files](https://vessel-dsp.github.io/core/formats/enclosure/) documents the `.enclosure` file.

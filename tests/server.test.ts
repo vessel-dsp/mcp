@@ -54,6 +54,14 @@ describe("the server in Node", () => {
     const call = await connect();
     expect((await call("check_circuit", { vdsp: EXAMPLE })).text).toContain("The circuit runs.");
     expect((await call("get_started")).text).toContain("https://vesseldsp.com/signup");
+    for (const [format, words] of [
+      ["vdsp", "circuit-interchange/v3"],
+      ["vero", "VERO <C>x<R>"],
+      ["perf", "PERF <cols>x<rows>"],
+      ["pcb", "PCB/v1 <cols>x<rows>"],
+      ["enclosure", "enclosure/v1"],
+    ] as const)
+      expect((await call("get_format_docs", { format })).text).toContain(words);
     const refused = await call("create_project", { slug: "my-fuzz", vdsp: EXAMPLE });
     expect(refused).toMatchObject({ isError: true });
     expect(refused.text).toContain("https://vesseldsp.com/settings/api-keys");

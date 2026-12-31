@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { ApiError, KEY_HELP, SITE, type VesselApi } from "./api.js";
 import { type CheckResult, checkCircuit } from "./check.js";
+import { FORMAT_NAMES, FORMAT_PAGES } from "./formats.js";
 import { GUIDE } from "./guide.js";
 
 const say = (text: string, isError = false) => ({ content: [{ type: "text" as const, text }], isError });
@@ -57,6 +58,17 @@ export function createServer(api: VesselApi, version: string): McpServer {
       annotations: { readOnlyHint: true },
     },
     async () => say(GUIDE),
+  );
+
+  server.registerTool(
+    "get_format_docs",
+    {
+      title: "File format reference",
+      description: `The full reference for one Vessel DSP file format. ${FORMAT_NAMES.map((n) => `${n}: ${FORMAT_PAGES[n].about}`).join("; ")}. For a first circuit, get_circuit_guide is shorter.`,
+      inputSchema: { format: z.enum(FORMAT_NAMES) },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async ({ format }) => say(FORMAT_PAGES[format].text),
   );
 
   server.registerTool(
