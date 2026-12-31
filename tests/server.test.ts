@@ -1,0 +1,81 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { EXAMPLE } from "../src/guide";
+
+/** The built file, run by Node as an agent would run it, against an API on this computer. */
+const root = new URL("..", import.meta.url).pathname;
+const received: { path: string; key: string | null; body: Record<string, unknown> }[] = [];
+const api = Bun.serve({
+  port: 0,
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (request.method !== "POST")
+      return Response.json({ success: true, data: { username: "ann", slug: "fuzz", vdspSource: EXAMPLE } });
+    const body = (await request.json()) as Record<string, unknown>;
+    received.push({ path: url.pathname, key: request.headers.get("authorization"), body });
+    return Response.json({ success: true, data: { ...body, username: "ann" } }, { status: 201 });
+  },
+});
+const open: Client[] = [];
+async function connect(key?: string) {
+  const client = new Client({ name: "test", version: "0" });
+  await client.connect(
+    new StdioClientTransport({
+      command: "node",
+      args: ["dist/index.js"],
+      cwd: root,
+      env: {
+        PATH: process.env.PATH ?? "",
+        VESSEL_DSP_API_URL: `http://localhost:${api.port}`,
+        ...(key ? { VESSEL_DSP_API_KEY: key } : {}),
+      },
+    }),
+  );
+  open.push(client);
+  return async (name: string, args: Record<string, unknown> = {}) => {
+    const result = await client.callTool({ name, arguments: args });
+    const [first] = result.content as { text: string }[];
+    return { text: first?.text ?? "", isError: result.isError === true };
+  };
+}
+
+beforeAll(() => {
+  const built = Bun.spawnSync(["bun", "run", "build"], { cwd: root });
+  if (built.exitCode !== 0) throw new Error(built.stderr.toString());
+});
+afterAll(async () => {
+  await Promise.all(open.map((client) => client.close()));
+  api.stop(true);
+});
+
+describe("the server in Node", () => {
+  test("without a key: circuits can be checked, and saving explains how to get one", async () => {
+    const call = await connect();
+    expect((await call("check_circuit", { vdsp: EXAMPLE })).text).toContain("The circuit runs.");
+    expect((await call("get_started")).text).toContain("https://vesseldsp.com/signup");
+    const refused = await call("create_project", { slug: "my-fuzz", vdsp: EXAMPLE });
+    expect(refused).toMatchObject({ isError: true });
+    expect(refused.text).toContain("https://vesseldsp.com/settings/api-keys");
+    expect(received).toHaveLength(0);
+  });
+
+  test("with a key: a working circuit is saved private by default, a broken one is not sent", async () => {
+    const call = await connect("vdsp_k");
+    const broken = await call("create_project", { slug: "bad", vdsp: "nothing" });
+    expect(broken).toMatchObject({ isError: true });
+    expect(received).toHaveLength(0);
+
+    const saved = await call("create_project", { slug: "my-fuzz", vdsp: EXAMPLE, tags: ["fuzz"] });
+    expect(saved.isError).toBe(false);
+    expect(saved.text).toContain("private project: https://vesseldsp.com/ann/my-fuzz");
+    expect(received).toEqual([
+      {
+        path: "/api/v1/pedals",
+        key: "Bearer vdsp_k",
+        body: { slug: "my-fuzz", name: "my-fuzz", vdspSource: EXAMPLE, tags: ["fuzz"], isPublic: false },
+      },
+    ]);
+    expect((await call("get_project", { username: "ann", slug: "fuzz" })).text).toBe(EXAMPLE);
+  });
+});
