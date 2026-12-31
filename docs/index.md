@@ -407,3 +407,5 @@ Converting v3 documents to formats that cannot preserve these fields errors by d
 - [Board Files](https://vessel-dsp.github.io/core/formats/boards/) documents the `.vero`, `.perf`, and
   `.pcb` layout files and their sidecars.
 - [Enclosure files](https://vessel-dsp.github.io/core/formats/enclosure/) documents the `.enclosure` file.
+- [MCP server](https://vessel-dsp.github.io/core/guides/mcp/) lets an AI agent check a `.vdsp` circuit and
+  save it as a project.
