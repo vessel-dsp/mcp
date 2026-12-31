@@ -1,23 +1,12 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { ApiError, KEY_HELP, SITE, type VesselApi } from "./api.js";
+import { ApiError, keyHelp, type VesselApi } from "./api.js";
 import { type CheckResult, checkCircuit } from "./check.js";
 import { FORMAT_NAMES, FORMAT_PAGES } from "./formats.js";
 import { GUIDE } from "./guide.js";
 
-const say = (text: string, isError = false) => ({ content: [{ type: "text" as const, text }], isError });
-
-/** Turns what went wrong into words the agent can act on. The key is never in them. */
-async function answer(work: () => Promise<string>) {
-  try {
-    return say(await work());
-  } catch (error) {
-    if (error instanceof ApiError) return say(error.message, true);
-    return say("Vessel DSP could not be reached. Try again in a moment.", true);
-  }
-}
-
 export function describeCheck(result: CheckResult): string {
+  if (!result.ok && result.stopped) return `The check was stopped. ${result.problems.join(" ")}`;
   if (!result.ok) return `The circuit does not run:\n${result.problems.map((p) => `- ${p}`).join("\n")}`;
   const lines = [
     result.finished
@@ -32,6 +21,25 @@ export function describeCheck(result: CheckResult): string {
 
 export function createServer(api: VesselApi, version: string): McpServer {
   const server = new McpServer({ name: "vessel-dsp", version });
+  const site = api.config.siteUrl;
+  const KEY_HELP = keyHelp(site);
+
+  /** Every answer goes through here, so the key is in none of them, whatever an API or a circuit says. */
+  const say = (text: string, isError = false) => {
+    const key = api.config.apiKey;
+    return { content: [{ type: "text" as const, text: key ? text.replaceAll(key, "[API key]") : text }], isError };
+  };
+
+  /** Turns what went wrong into words the agent can act on. */
+  async function answer(work: () => Promise<string>) {
+    try {
+      return say(await work());
+    } catch (error) {
+      if (error instanceof ApiError) return say(error.message, true);
+      return say("Vessel DSP could not be reached. Try again in a moment.", true);
+    }
+  }
+
   const vdsp = z.string().min(1).max(512 * 1024).describe("The whole .vdsp file (YAML).");
 
   server.registerTool(
@@ -81,7 +89,7 @@ export function createServer(api: VesselApi, version: string): McpServer {
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async ({ vdsp: source }) => {
-      const result = checkCircuit(source);
+      const result = await checkCircuit(source);
       return say(describeCheck(result), !result.ok);
     },
   );
@@ -102,7 +110,7 @@ export function createServer(api: VesselApi, version: string): McpServer {
         const found = await api.search(query, limit);
         if (found.length === 0) return "No public project matches.";
         return found
-          .map((p) => `${p.username}/${p.slug}: ${p.description || p.name} (${SITE}/${p.username}/${p.slug})`)
+          .map((p) => `${p.username}/${p.slug}: ${p.description || p.name} (${site}/${p.username}/${p.slug})`)
           .join("\n");
       }),
   );
@@ -143,12 +151,12 @@ export function createServer(api: VesselApi, version: string): McpServer {
     },
     async ({ slug, vdsp: source, description, tags, public: isPublic }) => {
       if (!api.config.apiKey) return say(KEY_HELP, true);
-      const result = checkCircuit(source);
+      const result = await checkCircuit(source);
       if (!result.ok) return say(`Nothing was saved. ${describeCheck(result)}`, true);
       return answer(async () => {
         const made = await api.create({ slug, vdspSource: source, description, tags, isPublic });
         return [
-          `Saved as a ${made.isPublic ? "public" : "private"} project: ${SITE}/${made.username}/${made.slug}`,
+          `Saved as a ${made.isPublic ? "public" : "private"} project: ${site}/${made.username}/${made.slug}`,
           describeCheck(result),
         ].join("\n");
       });

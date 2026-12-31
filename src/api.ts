@@ -1,24 +1,78 @@
-export const SITE = "https://vesseldsp.com";
 const DEFAULT_API = "https://api.vesseldsp.com";
+const DEFAULT_SITE = "https://vesseldsp.com";
+/** The website that goes with each hosted API: the links the user is given have to lead to the account the key is from. */
+const SITES: Record<string, string> = {
+  [DEFAULT_API]: DEFAULT_SITE,
+  "https://api-staging.vesseldsp.com": "https://staging.vesseldsp.com",
+};
 
-export const KEY_HELP = `To save projects, Vessel DSP needs an API key from the user's own account:
-1. Create a free account: ${SITE}/signup
-2. Open Settings, then API keys: ${SITE}/settings/api-keys
+export const keyHelp = (site: string) => `To save projects, Vessel DSP needs an API key from the user's own account:
+1. Create a free account: ${site}/signup
+2. Open Settings, then API keys: ${site}/settings/api-keys
 3. Create a key and put it in this MCP server's settings as VESSEL_DSP_API_KEY, then restart the server.
 Ask the user to do this themselves. Do not ask them to paste the key into the chat.`;
 
 export interface Config {
   apiUrl: string;
+  siteUrl: string;
   apiKey: string | null;
 }
 
+const trimmed = (url: string | undefined) => url?.trim().replace(/\/+$/, "");
+
 /** Reads the settings. The key is only ever sent over HTTPS, or to this machine. */
 export function readConfig(env: Record<string, string | undefined>): Config {
-  const apiUrl = (env.VESSEL_DSP_API_URL?.trim() || DEFAULT_API).replace(/\/+$/, "");
-  const { protocol, hostname } = new URL(apiUrl);
+  const apiUrl = trimmed(env.VESSEL_DSP_API_URL) || DEFAULT_API;
+  const { protocol, hostname, origin } = new URL(apiUrl);
   if (protocol !== "https:" && !["localhost", "127.0.0.1"].includes(hostname))
     throw new Error("VESSEL_DSP_API_URL must start with https://");
-  return { apiUrl, apiKey: env.VESSEL_DSP_API_KEY?.trim() || null };
+  const siteUrl = SITES[origin] ?? (trimmed(env.VESSEL_DSP_SITE_URL) || DEFAULT_SITE);
+  return { apiUrl, siteUrl, apiKey: env.VESSEL_DSP_API_KEY?.trim() || null };
+}
+
+/** "Retry-After" in words. The API sends whole seconds. */
+function when(retryAfter: string | null): string {
+  const seconds = Number(retryAfter);
+  if (!retryAfter || !Number.isFinite(seconds) || seconds <= 0) return "later";
+  if (seconds < 120) return `in ${Math.ceil(seconds)} seconds`;
+  return `in ${Math.ceil(seconds / 60)} minutes`;
+}
+
+interface Refusal {
+  code?: string;
+  error?: string;
+  details?: { limit?: number };
+}
+
+/** What the agent is told about a refusal: what happened and what to do next. */
+function refusal(status: number, body: Refusal | null, retryAfter: string | null, signed: boolean, site: string) {
+  const code = body?.code ?? (status === 429 ? "rate_limited" : undefined);
+  const limit = body?.details?.limit;
+  const badKey = `The API key was not accepted. It may be mistyped or revoked.\n${keyHelp(site)}`;
+  const say = (text: string, as = code ?? "failed") => new ApiError(status, as, text);
+  switch (code) {
+    case "invalid_key":
+      return say(badKey);
+    case "key_not_allowed":
+      return say(`An API key can only create new projects. The user has to do this on the website: ${site}`);
+    case "slug_taken":
+      return say("The user already has a project with this name. Suggest another name and try again with it.");
+    case "rate_limited":
+      return say(`Too many requests. Try again ${when(retryAfter)}.`);
+    case "plan_required":
+      return say(
+        `The free plan keeps ${limit ?? 3} private projects, and they are all in use. Nothing was saved. ` +
+          "This one can be saved as public, where anyone can see it, only if the user agrees: ask them first. " +
+          "Never make it public without their yes.",
+      );
+    case "project_limit":
+      return say(
+        `The account holds as many projects as its plan allows${limit ? ` (${limit})` : ""}. Nothing was saved. ` +
+          `The user can delete one or change plan on the website: ${site}`,
+      );
+  }
+  if (signed && (status === 401 || (status === 403 && !code))) return say(badKey, "invalid_key");
+  return say(body?.error ?? `Vessel DSP answered ${status}.`);
 }
 
 export class ApiError extends Error {
@@ -59,7 +113,7 @@ export class VesselApi {
     const headers = new Headers(init.headers);
     headers.set("Accept", "application/json");
     if (signed) {
-      if (!this.config.apiKey) throw new ApiError(401, "no_key", KEY_HELP);
+      if (!this.config.apiKey) throw new ApiError(401, "no_key", keyHelp(this.config.siteUrl));
       headers.set("Authorization", `Bearer ${this.config.apiKey}`);
     }
     // `redirect: "error"`: the key goes to the address in the settings and nowhere else.
@@ -69,20 +123,9 @@ export class VesselApi {
       redirect: "error",
       signal: AbortSignal.timeout(30_000),
     });
-    const body = (await response.json().catch(() => null)) as {
-      data?: T;
-      code?: string;
-      error?: string;
-    } | null;
-    if (!response.ok || !body) {
-      if (signed && (response.status === 401 || (response.status === 403 && !body?.code)))
-        throw new ApiError(response.status, "bad_key", `The API key was not accepted.\n${KEY_HELP}`);
-      throw new ApiError(
-        response.status,
-        body?.code ?? "failed",
-        body?.error ?? `Vessel DSP answered ${response.status}.`,
-      );
-    }
+    const body = (await response.json().catch(() => null)) as (Refusal & { data?: T }) | null;
+    if (!response.ok || !body)
+      throw refusal(response.status, body, response.headers.get("Retry-After"), signed, this.config.siteUrl);
     return body.data as T;
   }
 

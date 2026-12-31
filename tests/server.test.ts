@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { EXAMPLE } from "../src/guide";
+import { heavyCircuit } from "./heavy";
 
 /** The built file, run by Node as an agent would run it, against an API on this computer. */
 const root = new URL("..", import.meta.url).pathname;
@@ -13,6 +14,9 @@ const api = Bun.serve({
     if (request.method !== "POST")
       return Response.json({ success: true, data: { username: "ann", slug: "fuzz", vdspSource: EXAMPLE } });
     const body = (await request.json()) as Record<string, unknown>;
+    // An API that says the key back must not get it into the agent's answer.
+    if (body.slug === "echo")
+      return Response.json({ code: "failed", error: `Bad: ${request.headers.get("authorization")}` }, { status: 400 });
     received.push({ path: url.pathname, key: request.headers.get("authorization"), body });
     return Response.json({ success: true, data: { ...body, username: "ann" } }, { status: 201 });
   },
@@ -86,4 +90,22 @@ describe("the server in Node", () => {
     ]);
     expect((await call("get_project", { username: "ann", slug: "fuzz" })).text).toBe(EXAMPLE);
   });
+
+  test("the key is in no answer, even when the API says it back", async () => {
+    const call = await connect("vdsp_secret");
+    const refused = await call("create_project", { slug: "echo", vdsp: EXAMPLE });
+    expect(refused).toEqual({ isError: true, text: "Bad: Bearer [API key]" });
+  });
+
+  test("the server keeps answering while a check runs", async () => {
+    const call = await connect();
+    let checked = false;
+    const check = call("check_circuit", { vdsp: heavyCircuit(20) }).then((result) => {
+      checked = true;
+      return result;
+    });
+    await call("get_started");
+    expect(checked).toBe(false);
+    expect((await check).text).toContain("The circuit runs");
+  }, 45_000);
 });
