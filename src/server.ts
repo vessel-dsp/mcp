@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { ApiError, keyHelp, type VesselApi } from "./api.js";
 import { type CheckResult, checkCircuit } from "./check.js";
+import { describeDrawing, drawCircuit } from "./draw.js";
 import { FORMAT_NAMES, FORMAT_PAGES } from "./formats.js";
 import { GUIDE } from "./guide.js";
 
@@ -149,7 +150,7 @@ export function createServer(api: VesselApi, version: string): McpServer {
     {
       title: "Save a new project",
       description:
-        "Saves a circuit as a new project in the user's Vessel DSP account. Ask the user first, and ask whether it should be public. To change a project you made before, use update_project.",
+        "Lays out the schematic, draws its wires, and saves it as a new project in the user's Vessel DSP account. Ask the user first, and ask whether it should be public. To change a project you made before, use update_project.",
       inputSchema: {
         slug: z
           .string()
@@ -171,9 +172,11 @@ export function createServer(api: VesselApi, version: string): McpServer {
       const result = await checkCircuit(source);
       if (!result.ok) return say(`Nothing was saved. ${describeCheck(result)}`, true);
       return answer(async () => {
-        const made = await api.create({ slug, vdspSource: source, description, tags, isPublic });
+        const drawn = drawCircuit(source);
+        const made = await api.create({ slug, vdspSource: drawn.vdsp, description, tags, isPublic });
         return [
           `Saved as a ${made.isPublic ? "public" : "private"} project: ${site}/${made.username}/${made.slug}`,
+          ...describeDrawing(drawn),
           describeCheck(result),
         ].join("\n");
       });
@@ -241,12 +244,14 @@ export function createServer(api: VesselApi, version: string): McpServer {
       if (!result.ok) return say(`Nothing was saved. ${describeCheck(result)}`, true);
       return answer(async () => {
         const project = await api.myProject(slug);
-        const { changed } = await api.update(slug, source, revision);
+        const drawn = drawCircuit(source);
+        const { changed } = await api.update(slug, drawn.vdsp, revision);
         const lines = [
           changed
             ? `Saved a new revision of ${site}/${project.username}/${project.slug}. The earlier one is kept in its history.`
             : "The circuit is the same as the saved one, so nothing changed.",
         ];
+        if (changed) lines.push(...describeDrawing(drawn));
         const made = project.files.filter((name) => /\.(vero|perf|pcb|enclosure)$/i.test(name));
         if (changed && made.length > 0)
           lines.push(

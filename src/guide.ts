@@ -73,7 +73,14 @@ Rules:
 - Values are text: Resistance "470k", Capacitance "100n", Voltage "9 V".
 - Diodes, transistors and op-amps need a real PartNumber, such as 1N4148, 2N3904 or TL072. Give an op-amp one part per amplifier.
 - A dual op-amp such as TL072 is two \`opamp\` parts, each with its own supply pins.
-- Leave space between parts: 80 to 120 units. Input on the left, output on the right, supply at the top, ground at the bottom.
+- Do not write wires. Saving draws them from the net numbers, puts the pins where each symbol has them, and adds the ground symbols.
+- You decide where each part goes (its \`origin\`), and that decides whether a person can read the schematic. Think of a grid, 140 units across and 120 down:
+  - Follow the signal: the input jack at the far left, then every stage in signal order along one row, the output jack at the far right. Do not fill the grid in the order of the parts list.
+  - Put a part beside what it is wired to. Parts in the signal path go in the row. Parts to ground go one row below the pin they hang on, parts to the supply one row above.
+  - Put feedback parts one row above their op-amp or transistor, and a dry or feedback path that passes several stages in a row of its own at the top.
+  - Group the supply parts (regulator, bias divider, filter capacitors) at the bottom left, and an oscillator or LFO under the stage it drives.
+  - Leave two free columns and rows round a chip with more than 8 pins.
+- Pin positions show which way a part is turned: for a resistor, capacitor or diode, (0, -20) and (0, 20) from the origin stand it upright, (-20, 0) and (20, 0) lay it along the row. For a chip, put inputs at the left of the origin (-80) and outputs at the right (80), 40 apart.
 - For anything not covered here, such as switches, LEDs or DSP chips, read get_format_docs.
 - Call check_circuit before create_project, and fix what it reports.
 - To change a circuit you saved before, do not make a second project: read it with get_my_project, change that text, and save with update_project.

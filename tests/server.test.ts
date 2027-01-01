@@ -1,8 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { drawCircuit } from "../src/draw";
 import { EXAMPLE } from "../src/guide";
 import { heavyCircuit } from "./heavy";
+
+/** The example has no wires, so it is drawn before it is sent. */
+const DRAWN = drawCircuit(EXAMPLE).vdsp;
 
 /** The built file, run by Node as an agent would run it, against an API on this computer. */
 const root = new URL("..", import.meta.url).pathname;
@@ -116,10 +120,10 @@ describe("the server in Node", () => {
     expect(received).toHaveLength(before);
     const saved = await call("update_project", { slug: "fuzz", vdsp: EXAMPLE, revision: "r1" });
     expect(saved.text).toContain("a.vero may no longer match");
-    expect(received.pop()?.body).toEqual({ vdspSource: EXAMPLE, baseRevision: "r1" });
+    expect(received.pop()?.body).toEqual({ vdspSource: DRAWN, baseRevision: "r1" });
     const nokey = await connect();
     expect((await nokey("list_my_projects")).text).toContain("/settings/api-keys");
-  });
+  }, 30_000);
 
   test("with a key: a working circuit is saved private by default, a broken one is not sent", async () => {
     const call = await connect("vdsp_k");
@@ -134,11 +138,11 @@ describe("the server in Node", () => {
       {
         path: "/api/v1/pedals",
         key: "Bearer vdsp_k",
-        body: { slug: "my-fuzz", name: "my-fuzz", vdspSource: EXAMPLE, tags: ["fuzz"], isPublic: false },
+        body: { slug: "my-fuzz", name: "my-fuzz", vdspSource: DRAWN, tags: ["fuzz"], isPublic: false },
       },
     ]);
     expect((await call("get_project", { username: "ann", slug: "fuzz" })).text).toBe(EXAMPLE);
-  });
+  }, 30_000);
 
   test("the key is in no answer, even when the API says it back", async () => {
     const call = await connect("vdsp_secret");

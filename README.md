@@ -55,13 +55,17 @@ Then ask, for example: "Design a simple one-transistor fuzz, check it, and save 
 | `check_circuit` | Compiles a circuit and runs a test tone through it, on your computer | no |
 | `search_projects` | Finds public pedals | no |
 | `get_project` | Reads a public pedal's circuit | no |
-| `create_project` | Checks a circuit and saves it as a new project, private unless you say otherwise | yes |
+| `create_project` | Checks a circuit, draws its schematic and saves it as a new project, private unless you say otherwise | yes |
 | `list_my_projects` | Lists the projects made with an API key | yes |
 | `get_my_project` | Reads one of them, as it is now | yes |
-| `update_project` | Checks a changed circuit and saves it as a new revision of one of them | yes |
+| `update_project` | Checks a changed circuit, draws what it joins differently and saves it as a new revision of one of them | yes |
 
 A check is a simulation. It says the circuit runs and how loud a test tone comes out, not that a pedal built from it will work.
 It runs in a separate process and is stopped after 30 seconds, so a very large circuit gets a message instead of a result.
+
+Your agent lists which pins are joined; the server places the parts and draws the wires before it saves, without changing the
+circuit. Wires you drew yourself stay where they still fit. In a very large circuit, connections that could not be wired within
+15 seconds get net labels instead: two labels with the same name are joined.
 
 ## What a key can do
 
