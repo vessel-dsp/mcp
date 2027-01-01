@@ -66,7 +66,7 @@ describe("the API", () => {
     };
     expect(await create(401, { code: "invalid_key" })).toContain("https://site.test/settings/api-keys");
     expect(await create(401, { error: "Invalid token" })).toContain("https://site.test/settings/api-keys");
-    expect(await create(403, { code: "key_not_allowed" })).toContain("only create new projects");
+    expect(await create(403, { code: "key_not_allowed" })).toContain("An API key cannot do this");
     expect(await create(409, { code: "slug_taken" })).toContain("Suggest another name");
     expect(await create(429, { code: "rate_limited" }, { "Retry-After": "30" })).toContain("in 30 seconds");
     expect(await create(429, { code: "rate_limited" }, { "Retry-After": "1800" })).toContain("in 30 minutes");

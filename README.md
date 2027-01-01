@@ -56,20 +56,24 @@ Then ask, for example: "Design a simple one-transistor fuzz, check it, and save 
 | `search_projects` | Finds public pedals | no |
 | `get_project` | Reads a public pedal's circuit | no |
 | `create_project` | Checks a circuit and saves it as a new project, private unless you say otherwise | yes |
+| `list_my_projects` | Lists the projects made with an API key | yes |
+| `get_my_project` | Reads one of them, as it is now | yes |
+| `update_project` | Checks a changed circuit and saves it as a new revision of one of them | yes |
 
 A check is a simulation. It says the circuit runs and how loud a test tone comes out, not that a pedal built from it will work.
 It runs in a separate process and is stopped after 30 seconds, so a very large circuit gets a message instead of a result.
 
 ## What a key can do
 
-A key can create new projects in your account, public or private, within your plan's limits (a free account holds 3 private
-projects). That is all. It cannot change or delete a project, read your private projects, or make or revoke keys. Anyone who
-has the key can create projects in your name, so revoke it if it leaks.
+A key can create projects in your account, public or private, within your plan's limits (a free account holds 3 private
+projects). It can also read and change the circuit of projects made with any of your keys; every earlier revision is kept. It cannot
+see or change projects you made on the website, and it cannot delete or rename a project, make one public, or manage keys. Anyone
+who has the key can do the same, so revoke it if it leaks.
 
 Public projects are written by other people. The server tells your agent to treat them as data, but no label can fully stop a
 hidden instruction in one, so read what your agent asks to do before you allow it.
 
-`create_project` saves the circuit only. Board and enclosure files are documented here, but you make them on the website.
+`create_project` and `update_project` save the circuit only. Board and enclosure files are documented here, but you make them on the website.
 
 ## Settings
 

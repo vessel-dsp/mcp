@@ -54,9 +54,14 @@ function refusal(status: number, body: Refusal | null, retryAfter: string | null
     case "invalid_key":
       return say(badKey);
     case "key_not_allowed":
-      return say(`An API key can only create new projects. The user has to do this on the website: ${site}`);
+      return say(`An API key cannot do this. The user has to do it on the website: ${site}`);
     case "slug_taken":
       return say("The user already has a project with this name. Suggest another name and try again with it.");
+    case "stale_base":
+      return say(
+        "The project was changed since you read it, so nothing was saved. Read it again with get_my_project, make your " +
+          "change to that version, and save with its new revision. Do not undo what the user changed.",
+      );
     case "rate_limited":
       return say(`Too many requests. Try again ${when(retryAfter)}.`);
     case "plan_required":
@@ -103,6 +108,15 @@ export interface NewProject {
   vdspSource: string;
 }
 
+/** A project that one of the user's API keys made: the only ones a key reads and saves. */
+export interface MyProject {
+  slug: string;
+  name: string;
+  description: string | null;
+  isPublic: boolean;
+  revisionHash: string;
+}
+
 export class VesselApi {
   constructor(
     readonly config: Config,
@@ -147,6 +161,26 @@ export class VesselApi {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...project, name: project.slug }),
+      },
+      true,
+    );
+  }
+
+  mine(): Promise<MyProject[]> {
+    return this.request("/agent/projects", {}, true);
+  }
+
+  myProject(slug: string): Promise<MyProject & { username: string; vdspSource: string; files: string[] }> {
+    return this.request(`/agent/projects/${encodeURIComponent(slug)}`, {}, true);
+  }
+
+  update(slug: string, vdspSource: string, baseRevision: string): Promise<{ changed: boolean }> {
+    return this.request(
+      `/agent/projects/${encodeURIComponent(slug)}`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ vdspSource, baseRevision }),
       },
       true,
     );

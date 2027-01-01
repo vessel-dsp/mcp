@@ -149,7 +149,7 @@ export function createServer(api: VesselApi, version: string): McpServer {
     {
       title: "Save a new project",
       description:
-        "Saves a circuit as a new project in the user's Vessel DSP account. Ask the user first, and ask whether it should be public. It never changes or deletes an existing project.",
+        "Saves a circuit as a new project in the user's Vessel DSP account. Ask the user first, and ask whether it should be public. To change a project you made before, use update_project.",
       inputSchema: {
         slug: z
           .string()
@@ -176,6 +176,83 @@ export function createServer(api: VesselApi, version: string): McpServer {
           `Saved as a ${made.isPublic ? "public" : "private"} project: ${site}/${made.username}/${made.slug}`,
           describeCheck(result),
         ].join("\n");
+      });
+    },
+  );
+
+  const slug = z.string().min(1).max(64);
+
+  server.registerTool(
+    "list_my_projects",
+    {
+      title: "Projects made with an API key",
+      description:
+        "Lists the projects in the user's account that were made with an API key. Only these can be read and changed here, not the ones the user made on the website.",
+      annotations: { readOnlyHint: true },
+    },
+    async () =>
+      answer(async () => {
+        const mine = await api.mine();
+        if (mine.length === 0) return "No project was made with an API key yet.";
+        return mine
+          .map((p) => `${p.slug} (${p.isPublic ? "public" : "private"}): ${oneLine(p.description || p.name)}`)
+          .join("\n");
+      }),
+  );
+
+  server.registerTool(
+    "get_my_project",
+    {
+      title: "Read a project made with an API key",
+      description:
+        "Reads the current circuit of one of the projects list_my_projects shows, private ones included, with the revision update_project needs. Read it just before you change it: the user may have edited it.",
+      inputSchema: { slug },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ slug }) => {
+      let circuit = "";
+      const about = await answer(async () => {
+        const p = await api.myProject(slug);
+        circuit = p.vdspSource;
+        const lines = [`${site}/${p.username}/${p.slug} (${p.isPublic ? "public" : "private"})`, `revision: ${p.revisionHash}`];
+        if (p.files.length > 0) lines.push(`Files beside the circuit: ${p.files.map(oneLine).join(", ")}`);
+        return lines.join("\n");
+      });
+      return about.isError ? about : { ...about, content: [...about.content, ...say(circuit).content] };
+    },
+  );
+
+  server.registerTool(
+    "update_project",
+    {
+      title: "Change a project made with an API key",
+      description:
+        "Saves a changed circuit to a project list_my_projects shows, as a new revision; the earlier ones are kept. Ask the user first. It changes the circuit only: not the name, not whether it is public, and not a board or enclosure already made from it.",
+      inputSchema: {
+        slug,
+        vdsp,
+        revision: z.string().min(1).max(64).describe("The revision get_my_project gave with the circuit you changed."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    },
+    async ({ slug, vdsp: source, revision }) => {
+      if (!api.config.apiKey) return say(KEY_HELP, true);
+      const result = await checkCircuit(source);
+      if (!result.ok) return say(`Nothing was saved. ${describeCheck(result)}`, true);
+      return answer(async () => {
+        const project = await api.myProject(slug);
+        const { changed } = await api.update(slug, source, revision);
+        const lines = [
+          changed
+            ? `Saved a new revision of ${site}/${project.username}/${project.slug}. The earlier one is kept in its history.`
+            : "The circuit is the same as the saved one, so nothing changed.",
+        ];
+        const made = project.files.filter((name) => /\.(vero|perf|pcb|enclosure)$/i.test(name));
+        if (changed && made.length > 0)
+          lines.push(
+            `Tell the user: ${made.map(oneLine).join(", ")} may no longer match the circuit. Check the Board and Enclosure tabs before building.`,
+          );
+        return [...lines, describeCheck(result)].join("\n");
       });
     },
   );

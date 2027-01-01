@@ -76,6 +76,7 @@ Rules:
 - Leave space between parts: 80 to 120 units. Input on the left, output on the right, supply at the top, ground at the bottom.
 - For anything not covered here, such as switches, LEDs or DSP chips, read get_format_docs.
 - Call check_circuit before create_project, and fix what it reports.
+- To change a circuit you saved before, do not make a second project: read it with get_my_project, change that text, and save with update_project.
 
 What the check means: the circuit is simulated, not built. Tell the user that it can still fail on the bench because of a wrong
 pinout, a bad joint or a part that differs from its model, and never promise that it will work when built.
