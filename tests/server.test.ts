@@ -4,6 +4,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { drawCircuit } from "../src/draw";
 import { EXAMPLE } from "../src/guide";
 import { heavyCircuit } from "./heavy";
+import { withSwitch } from "./switch";
 
 /** The example has no wires, so it is drawn before it is sent. */
 const DRAWN = drawCircuit(EXAMPLE).vdsp;
@@ -143,6 +144,30 @@ describe("the server in Node", () => {
     ]);
     expect((await call("get_project", { username: "ann", slug: "fuzz" })).text).toBe(EXAMPLE);
   }, 30_000);
+
+  test("a circuit with a switch the player would hide is not saved, new or changed", async () => {
+    const call = await connect("vdsp_k");
+    const before = received.length;
+    const hidden = withSwitch(EXAMPLE);
+    for (const [name, args] of [
+      ["check_circuit", { vdsp: hidden }],
+      ["create_project", { slug: "sw", vdsp: hidden }],
+      ["update_project", { slug: "fuzz", vdsp: hidden, revision: "r1" }],
+    ] as const) {
+      const { text, isError } = await call(name, args);
+      expect(isError).toBe(true);
+      expect(text).toContain("TONE_SW has no panel control");
+    }
+    expect(received.length).toBe(before);
+  }, 30_000);
+
+  test("a knob nobody declared is saved with its panel control", async () => {
+    const call = await connect("vdsp_k");
+    const source = EXAMPLE.replace(EXAMPLE.slice(EXAMPLE.indexOf("controlGroups:"), EXAMPLE.indexOf("components:")), "");
+    const saved = await call("create_project", { slug: "knob", vdsp: source });
+    expect(saved.text).toContain("control group: VOLUME");
+    expect(String(received.at(-1)?.body.vdspSource)).toContain("controlId: VOLUME");
+  }, 15_000);
 
   test("the key is in no answer, even when the API says it back", async () => {
     const call = await connect("vdsp_secret");

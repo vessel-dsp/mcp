@@ -9,7 +9,7 @@ export type Drawn = {
 };
 
 /** How many nets join two pins or more, and which, whatever numbers they go by. Ground symbols and net labels come and go in a drawing. */
-function netsOf(text: string): string {
+export function netsOf(text: string): string {
   const { document, connectivity } = parseInterchangeYamlWithTopology(text);
   const symbols = new Set(
     document.components.filter((c) => c.kind === "ground" || c.kind === "named-wire").map((c) => c.id),

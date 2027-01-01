@@ -9,6 +9,20 @@ metadata:
   description: "A 2N3904 with feedback bias. Loud and simple."
 source:
   format: vdsp
+controlGroups:
+  - id: controls
+    name: Controls
+    role: panel
+    members:
+      - controlId: VOLUME
+        order: 0
+deviceInterface:
+  controls:
+    - id: VOLUME
+      label: "Volume"
+      kind: knob
+      role: control
+      groupId: controls
 components:
 ${[
   part("IN", "jack", -300, 80, [["tip", "tip", "in", 0, -20], ["sleeve", "sleeve", "gnd", 0, 20]], { Role: "input" }),
@@ -81,7 +95,9 @@ Rules:
   - Group the supply parts (regulator, bias divider, filter capacitors) at the bottom left, and an oscillator or LFO under the stage it drives.
   - Leave two free columns and rows round a chip with more than 8 pins.
 - Pin positions show which way a part is turned: for a resistor, capacitor or diode, (0, -20) and (0, 20) from the origin stand it upright, (-20, 0) and (20, 0) lay it along the row. For a chip, put inputs at the left of the origin (-80) and outputs at the right (80), 40 apart.
-- For anything not covered here, such as switches, LEDs or DSP chips, read get_format_docs.
+- Every potentiometer and switch you add, also to a circuit you change, needs a panel control: one entry under \`deviceInterface.controls\` (\`id\`: the part's id, \`label\`: what the player shows, \`kind\`: knob or switch, \`role: control\`, \`groupId: controls\`) and its \`controlId\` in the \`members\` of the group \`controls\` under \`controlGroups\`, in the order they stand on the panel. The player hides a switch without one, and a circuit with such a switch is not saved.
+- A switch is \`kind: switch\`, \`sourceTypeName: Circuit.Switch\`, with the pins common (role common) and one per position (role throw). Name its positions in the same order as those pins, in its properties: \`ControlId\`: the part's id, \`Options: "Crush,Clean"\`.
+- For anything not covered here, such as LEDs or DSP chips, read get_format_docs.
 - Call check_circuit before create_project, and fix what it reports.
 - To change a circuit you saved before, do not make a second project: read it with get_my_project, change that text, and save with update_project.
 

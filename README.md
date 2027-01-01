@@ -67,6 +67,9 @@ Your agent lists which pins are joined; the server places the parts and draws th
 circuit. Wires you drew yourself stay where they still fit. In a very large circuit, connections that could not be wired within
 15 seconds get net labels instead: two labels with the same name are joined.
 
+Every knob and switch gets a place on the player's panel. The server adds a knob your agent forgot to declare. It refuses to save a
+toggle switch without a name, which the player would hide, and tells the agent what to add.
+
 ## What a key can do
 
 A key can create projects in your account, public or private, within your plan's limits (a free account holds 3 private

@@ -5,6 +5,7 @@ import { type CheckResult, checkCircuit } from "./check.js";
 import { describeDrawing, drawCircuit } from "./draw.js";
 import { FORMAT_NAMES, FORMAT_PAGES } from "./formats.js";
 import { GUIDE } from "./guide.js";
+import { declarePanel, describeAdded, describeUnnamed } from "./panel.js";
 
 export function describeCheck(result: CheckResult): string {
   if (!result.ok && result.stopped) return `The check was stopped. ${result.problems.join(" ")}`;
@@ -93,13 +94,15 @@ export function createServer(api: VesselApi, version: string): McpServer {
     {
       title: "Check a circuit",
       description:
-        "Compiles a .vdsp circuit and runs a test tone through it, on this computer. Needs no account and saves nothing.",
+        "Compiles a .vdsp circuit, runs a test tone through it, and finds switches the player would hide, on this computer. Needs no account and saves nothing.",
       inputSchema: { vdsp },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async ({ vdsp: source }) => {
       const result = await checkCircuit(source);
-      return say(describeCheck(result), !result.ok);
+      const unnamed = result.ok ? describeUnnamed(declarePanel(source)) : [];
+      const fix = unnamed.length > 0 ? ["Fix this before you save:", ...unnamed] : [];
+      return say([describeCheck(result), ...fix].join("\n"), !result.ok || unnamed.length > 0);
     },
   );
 
@@ -171,12 +174,16 @@ export function createServer(api: VesselApi, version: string): McpServer {
       if (!api.config.apiKey) return say(KEY_HELP, true);
       const result = await checkCircuit(source);
       if (!result.ok) return say(`Nothing was saved. ${describeCheck(result)}`, true);
+      const unnamed = describeUnnamed(declarePanel(source));
+      if (unnamed.length > 0) return say(["Nothing was saved.", ...unnamed].join("\n"), true);
       return answer(async () => {
         const drawn = drawCircuit(source);
-        const made = await api.create({ slug, vdspSource: drawn.vdsp, description, tags, isPublic });
+        const panel = declarePanel(drawn.vdsp);
+        const made = await api.create({ slug, vdspSource: panel.vdsp, description, tags, isPublic });
         return [
           `Saved as a ${made.isPublic ? "public" : "private"} project: ${site}/${made.username}/${made.slug}`,
           ...describeDrawing(drawn),
+          ...describeAdded(panel),
           describeCheck(result),
         ].join("\n");
       });
@@ -242,16 +249,19 @@ export function createServer(api: VesselApi, version: string): McpServer {
       if (!api.config.apiKey) return say(KEY_HELP, true);
       const result = await checkCircuit(source);
       if (!result.ok) return say(`Nothing was saved. ${describeCheck(result)}`, true);
+      const unnamed = describeUnnamed(declarePanel(source));
+      if (unnamed.length > 0) return say(["Nothing was saved.", ...unnamed].join("\n"), true);
       return answer(async () => {
         const project = await api.myProject(slug);
         const drawn = drawCircuit(source);
-        const { changed } = await api.update(slug, drawn.vdsp, revision);
+        const panel = declarePanel(drawn.vdsp);
+        const { changed } = await api.update(slug, panel.vdsp, revision);
         const lines = [
           changed
             ? `Saved a new revision of ${site}/${project.username}/${project.slug}. The earlier one is kept in its history.`
             : "The circuit is the same as the saved one, so nothing changed.",
         ];
-        if (changed) lines.push(...describeDrawing(drawn));
+        if (changed) lines.push(...describeDrawing(drawn), ...describeAdded(panel));
         const made = project.files.filter((name) => /\.(vero|perf|pcb|enclosure)$/i.test(name));
         if (changed && made.length > 0)
           lines.push(
