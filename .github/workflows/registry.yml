@@ -1,6 +1,7 @@
 name: List in the MCP Registry
 
 # By hand, after the npm release: gh workflow run registry.yml
+# The website serves a copy of server.json at /.well-known/mcp-server.json, which PulseMCP reads: change it there too.
 on: workflow_dispatch
 
 permissions:
