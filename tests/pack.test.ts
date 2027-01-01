@@ -61,3 +61,11 @@ test("the packed package installs and works on its own", async () => {
   );
   expect(created).toEqual(["my-fuzz"]);
 }, 60_000);
+
+test("the registry listing names the release it is for", async () => {
+  const [pkg, listing] = await Promise.all(["package.json", "server.json"].map((f) => Bun.file(new URL(`../${f}`, import.meta.url)).json()));
+  expect(listing.name).toBe(pkg.mcpName);
+  expect([listing.version, listing.packages[0].version]).toEqual([pkg.version, pkg.version]);
+  expect(listing.packages[0].identifier).toBe(pkg.name);
+  expect(listing.description.length).toBeLessThanOrEqual(100);
+});

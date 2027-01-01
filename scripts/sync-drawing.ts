@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 const website = process.argv[2] ?? "../website";
 const into = new URL("../src/drawing/", import.meta.url);
 mkdirSync(into, { recursive: true });
-for (const name of ["draw-unwired", "agree-drawing", "dead-ends", "floating-wires", "with-origin", "panel-control", "dip-switch", "identity"]) {
+for (const name of ["draw-unwired", "agree-drawing", "dead-ends", "floating-wires", "with-origin", "panel-control", "dip-switch", "identity", "place-parts", "part-roles", "net-values"]) {
   const source = readFileSync(`${website}/packages/editor/src/schematic/${name}.ts`, "utf8");
   const text = source.replace(/from "\.\/([\w-]+)"/g, 'from "./$1.js"');
   const from = `// Copied from the website's schematic editor by scripts/sync-drawing.ts. Do not edit here.\n`;

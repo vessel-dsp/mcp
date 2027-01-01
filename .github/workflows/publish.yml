@@ -30,7 +30,7 @@ jobs:
           expected="v$(node -p "require('./package.json').version")"
           test "$expected" = "$GITHUB_REF_NAME" || { echo "::error::Tag $GITHUB_REF_NAME does not match package.json ($expected)"; exit 1; }
       - run: bun install --frozen-lockfile
-      # `prepublishOnly` runs the types and the tests, `prepack` builds. No --provenance: npm refuses it from a private repository.
+      # `prepublishOnly` runs the types and the tests, `prepack` builds.
       - run: npm publish --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

@@ -29,6 +29,8 @@ export function netsOf(text: string): string {
 
 /** How long wires are looked for, in ms. What is not wired by then gets net labels. */
 const TIME = 15_000;
+/** Six layouts are tried in full and the three best are wired: an agent waits longer than a person at a screen. */
+const LAYOUT = { time: TIME, tries: 6, wired: 3, effort: 1 };
 
 /**
  * The circuit as the website's editor would draw it, before it is saved. An agent knows which pins are joined and has no way to
@@ -43,7 +45,7 @@ export function drawCircuit(source: string): Drawn {
     const nets = withLoosePins(document, connectivity.pinToNode);
     if (sameNets(document, nets)) return { vdsp: source, drawing: "as-sent" };
     const loose: CircuitDocument = { ...document, wires: [] };
-    const bare = (): CircuitDocument => drawUnwired(loose, nets, TIME);
+    const bare = (): CircuitDocument => drawUnwired(loose, nets, LAYOUT);
     const unwired = { until: performance.now() + TIME };
     const drawn = document.wires.length > 0 ? (agreeDrawing(document, nets, { unwired }) ?? bare()) : bare();
     if (drawn === loose) return asSent;
@@ -58,7 +60,7 @@ export function describeDrawing({ drawing }: Drawn): string[] {
   if (drawing === "drawn") return ["The schematic was laid out and its wires drawn."];
   if (drawing === "failed")
     return [
-      "The wires could not be drawn, so the schematic shows loose parts. The connections are saved. Give the parts more room (140 across, 120 down) and save again.",
+      "The wires could not be drawn, so the schematic shows loose parts. The connections are saved. Open the project on the website to arrange them.",
     ];
   return [];
 }

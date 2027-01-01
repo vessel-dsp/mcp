@@ -1,0 +1,28 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.vessel-dsp/mcp",
+  "title": "Vessel DSP: guitar pedal design",
+  "description": "Design a guitar pedal with AI: check the circuit, hear it in the browser, then lay out its board.",
+  "websiteUrl": "https://vesseldsp.com",
+  "repository": {
+    "url": "https://github.com/vessel-dsp/mcp",
+    "source": "github"
+  },
+  "version": "0.5.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "@vessel-dsp/mcp",
+      "version": "0.5.0",
+      "transport": { "type": "stdio" },
+      "environmentVariables": [
+        {
+          "name": "VESSEL_DSP_API_KEY",
+          "description": "Only needed to save projects. Create one at https://vesseldsp.com/settings/api-keys",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

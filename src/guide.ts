@@ -87,14 +87,9 @@ Rules:
 - Values are text: Resistance "470k", Capacitance "100n", Voltage "9 V".
 - Diodes, transistors and op-amps need a real PartNumber, such as 1N4148, 2N3904 or TL072. Give an op-amp one part per amplifier.
 - A dual op-amp such as TL072 is two \`opamp\` parts, each with its own supply pins.
-- Do not write wires. Saving draws them from the net numbers, puts the pins where each symbol has them, and adds the ground symbols.
-- You decide where each part goes (its \`origin\`), and that decides whether a person can read the schematic. Think of a grid, 140 units across and 120 down:
-  - Follow the signal: the input jack at the far left, then every stage in signal order along one row, the output jack at the far right. Do not fill the grid in the order of the parts list.
-  - Put a part beside what it is wired to. Parts in the signal path go in the row. Parts to ground go one row below the pin they hang on, parts to the supply one row above.
-  - Put feedback parts one row above their op-amp or transistor, and a dry or feedback path that passes several stages in a row of its own at the top.
-  - Group the supply parts (regulator, bias divider, filter capacitors) at the bottom left, and an oscillator or LFO under the stage it drives.
-  - Leave two free columns and rows round a chip with more than 8 pins.
-- Pin positions show which way a part is turned: for a resistor, capacitor or diode, (0, -20) and (0, 20) from the origin stand it upright, (-20, 0) and (20, 0) lay it along the row. For a chip, put inputs at the left of the origin (-80) and outputs at the right (80), 40 apart.
+- Do not write wires. Saving draws them from the net numbers and adds the ground symbols.
+- Do not work out a layout. Saving places the parts of a circuit without wires: the signal from left to right, each part beside what it is joined to. Every part still needs an \`origin\` and every pin a \`position\`: any numbers do, such as one part every 100.
+- When you change a circuit that has wires, keep its parts and wires as they are, and give a new part an \`origin\` beside what it is joined to, 100 or more from the others. Its wires are added.
 - Every potentiometer and switch you add, also to a circuit you change, needs a panel control: one entry under \`deviceInterface.controls\` (\`id\`: the part's id, \`label\`: what the player shows, \`kind\`: knob or switch, \`role: control\`, \`groupId: controls\`) and its \`controlId\` in the \`members\` of the group \`controls\` under \`controlGroups\`, in the order they stand on the panel. The player hides a switch without one, and a circuit with such a switch is not saved.
 - A switch is \`kind: switch\`, \`sourceTypeName: Circuit.Switch\`, with the pins common (role common) and one per position (role throw). Name its positions in the same order as those pins, in its properties: \`ControlId\`: the part's id, \`Options: "Crush,Clean"\`.
 - For anything not covered here, such as LEDs or DSP chips, read get_format_docs.

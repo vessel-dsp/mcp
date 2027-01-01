@@ -1,0 +1,21 @@
+name: List in the MCP Registry
+
+# By hand, after the npm release: gh workflow run registry.yml
+on: workflow_dispatch
+
+permissions:
+  contents: read
+  id-token: write # the registry reads from it that this is the vessel-dsp organisation
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Get mcp-publisher
+        run: |
+          curl --fail --location --silent --show-error --output publisher.tar.gz "https://github.com/modelcontextprotocol/registry/releases/download/v1.8.69/mcp-publisher_linux_amd64.tar.gz"
+          echo "f750aaa8036cc1073286149f22e1d45a11bbc06b6854b64486d812d24e4217be  publisher.tar.gz" | sha256sum --check
+          tar xzf publisher.tar.gz mcp-publisher
+      - run: ./mcp-publisher login github-oidc
+      - run: ./mcp-publisher publish

@@ -9,6 +9,7 @@ import {
   type Wire,
 } from "@vessel-dsp/core";
 import { agreeDrawing, sameNets } from "./agree-drawing.js";
+import { type Placeable, placeParts, type Way } from "./place-parts.js";
 
 /**
  * A circuit that is a list of parts and nets, drawn.
@@ -17,36 +18,87 @@ import { agreeDrawing, sameNets } from "./agree-drawing.js";
  * the sheet showed loose parts, and the first edit of any kind wrote the nets anew from a drawing that joined nothing: one part
  * moved, or Format, and the pedal had no connection left (2027-01-01, `pt2399-crush-delay`: 40 nets, then none). So it is drawn when
  * it is read:
- *  - a part keeps the place the file gives it, and its pins stand where the editor puts them for its kind, for a symbol is drawn
+ *  - the parts are laid out by stage, the signal from left to right (`placeParts`), for the places an agent gives say little;
+ *  - a part's pins stand where the editor puts them for its kind, for a symbol is drawn
  *    only from those; a part whose pins stand that way already is left as it is, turned as it is;
  *  - a chip with its pins crowded together gets room for their names: ground below, supply above, the others at their own side;
  *  - the sheet is stretched until no part stands on another, and one that still does goes to the nearest free place;
  *  - every pin on the ground gets a ground symbol of its own, and the other nets are wired by `agreeDrawing`;
  *  - a net that no wire can reach, or that is not wired within `time` ms, gets net labels of one name instead.
  *
+ * It looks at `tries` layouts, each for `effort` (1 in full), and wires the `wired` best. The browser takes the quick way.
+ *
  * The very same document comes back when it has a wire, when its pins are joined already.
  */
 export function drawUnwired(
   given: CircuitDocument,
   named: Connectivity["pinToNode"],
-  time = 3000,
+  {
+    time = 3000,
+    tries = 1,
+    wired = 1,
+    effort = 0.5,
+  }: { time?: number; tries?: number; wired?: number; effort?: number } = {},
 ): CircuitDocument {
-  const until = performance.now() + time;
+  const begun = performance.now();
+  const until = begun + time;
   const declared = withLoosePins(given, named);
   if (given.wires.length > 0 || sameNets(given, declared)) return given;
   const nets = netsOf(given, declared);
-  const placed = stretched(given.components.map((c) => standing(c, nets)));
-  // Parts on a grid can still box a pin in. More room is the way out, then the fewest net labels.
+  const stood = given.components.map((c) => standing(c, nets));
+  const free = stood.filter((c) => c.kind !== "ground" && c.terminals.length > 0).map(placeable);
   let best: CircuitDocument | null = null;
-  const labels = (d: CircuitDocument) => d.components.filter((c) => c.kind === "named-wire").length;
-  for (const room of [1, 1.3]) {
-    const spread = { ...given, components: placed.map((c) => at(c, room, room)) };
-    const [grounded, known] = withGrounds(spread, nets);
+  const consider = (components: readonly Component[]) => {
+    const [grounded, known] = withGrounds({ ...given, components }, nets);
     const drawn = agreeDrawing(grounded, known, { unwired: { until } });
-    if (drawn && (!best || labels(drawn) < labels(best))) best = drawn;
-    if ((best && labels(best) === labels(given)) || performance.now() > until) break;
+    if (drawn && (!best || untidiness(drawn) < untidiness(best))) best = drawn;
+  };
+  const late = () => performance.now() > until;
+  // the same seeds each time, so a circuit is drawn the same way every time it is opened
+  const layouts: ReturnType<typeof placeParts>[] = [];
+  for (let seed = 1; seed <= tries && (seed === 1 || performance.now() < begun + time / 2); seed++)
+    layouts.push(placeParts(free, nets, seed, effort));
+  for (const { parts } of layouts.sort((a, b) => a.cost - b.cost).slice(0, wired)) {
+    if (best && late()) break;
+    const placed = new Map(parts.map((c) => [c.id, c]));
+    consider(apart(stood.map((c) => placed.get(c.id) ?? c)));
+  }
+  // where a net had no way through, the places the file gives its parts, with more room between them if need be
+  const spread = stretched(stood);
+  for (const room of [1, 1.3]) {
+    if (late() || (best && labelsIn(best) <= labelsIn(given))) break;
+    consider(spread.map((c) => at(c, room, room)));
   }
   return best ?? given;
+}
+
+const labelsIn = (d: CircuitDocument): number =>
+  d.components.filter((c) => c.kind === "named-wire").length;
+
+/** How hard a drawing is to read: how long its wires are, how often they turn and cross, and above all where there is none. */
+function untidiness(d: CircuitDocument): number {
+  let length = 0;
+  let crossings = 0;
+  const flat: Wire[] = [];
+  const upright: Wire[] = [];
+  for (const w of d.wires) {
+    const [a, b] = w.endpoints;
+    length += Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+    (a.y === b.y ? flat : upright).push(w);
+  }
+  const inside = (v: number, a: number, b: number) => v > Math.min(a, b) && v < Math.max(a, b);
+  for (const {
+    endpoints: [a, b],
+  } of flat)
+    for (const {
+      endpoints: [p, q],
+    } of upright)
+      if (inside(p.x, a.x, b.x) && inside(a.y, p.y, q.y)) crossings++;
+  const xs = d.components.map((c) => c.origin.x);
+  const ys = d.components.map((c) => c.origin.y);
+  const size = (v: readonly number[]) => Math.max(...v) - Math.min(...v);
+  const tall = Math.max(0, size(ys) - size(xs) * 0.6);
+  return length + tall * 6 + crossings * 60 + d.wires.length * 25 + labelsIn(d) * 2000;
 }
 
 /** The nets, with one of its own for each pin the file names in none: a pin that is joined to nothing. */
@@ -166,6 +218,26 @@ function pinsOf(c: Component): readonly Spot[] | null {
   }
   return null;
 }
+
+/** The ways each part can stand when the whole sheet is laid out anew. */
+function placeable(c: Component): Placeable {
+  const pins = pinsOf(c);
+  const spot = ([x, y]: Spot): Point => ({ x, y });
+  const asItIs: Way = {
+    rotation: c.rotation,
+    flipped: c.flipped,
+    pins: c.terminals.map((t) => ({ x: t.position.x - c.origin.x, y: t.position.y - c.origin.y })),
+  };
+  if (!pins || c.kind === "jack") return { part: c, ways: [asItIs] };
+  const upright = poses(pins, pins.length > 2).filter(
+    (p) =>
+      pins.length === 2 || (p.flipped ? p.rotation === 2 || p.rotation === 0 : p.rotation === 0),
+  );
+  // a transistor or an op-amp is drawn from left to right; upside down it is mirrored too
+  const ways = upright.filter((p) => !isDevice(c) || !p.flipped || p.rotation === 2);
+  return { part: c, ways: ways.map((p) => ({ ...p, pins: p.pins.map(spot) })) };
+}
+const isDevice = (c: Component): boolean => ["opamp", "bjt", "jfet", "mosfet"].includes(c.kind);
 
 /** The part with its pins where its symbol has them, standing the way its nets ask for when the file does not say. */
 function standing(c: Component, nets: Nets): Component {

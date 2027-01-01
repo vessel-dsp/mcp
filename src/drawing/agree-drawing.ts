@@ -82,6 +82,8 @@ const CROSSING = 15;
 /** What a step through a part's body costs, in steps: a way round is taken unless it is very long. */
 const THROUGH_PART = 25;
 const HALF_BODY = 14;
+/** What a step through a part's name or value costs, in steps, when the whole sheet is drawn here. */
+const THROUGH_TEXT = 4;
 
 type Net = number;
 const key = (p: Point): string => `${p.x},${p.y}`;
@@ -355,7 +357,7 @@ function joined(
       continue;
     }
     const late = unwired !== undefined && performance.now() > unwired.until;
-    const way = late ? null : route(current, drawn, declared, loose);
+    const way = late ? null : route(current, drawn, declared, loose, unwired !== undefined);
     if (!way) {
       if (!unwired) return { labels, stuck: loose };
       if (!late) stuck ??= loose;
@@ -452,6 +454,7 @@ function route(
   drawn: Connectivity["pinToNode"],
   declared: Connectivity["pinToNode"],
   net: Net,
+  clearOfText = false,
 ): { path: Point[]; joins: readonly [number, number] } | null {
   const pins = document.components.flatMap((c) =>
     c.terminals.map((t) => {
@@ -515,7 +518,7 @@ function route(
     (yAt.get(p.y) as number) * xs.length + (xAt.get(p.x) as number);
 
   const size = xs.length * ys.length;
-  // 1: another net's point. 2: on another net's wire, where a corner would join it. 4: in a part's body. 8: on another's leg.
+  // 1: another net's point. 2: on another net's wire, where a corner would join it. 4: in a part's body. 8: on another's leg. 16: on a part's text.
   const mark = new Uint8Array(size);
   const paint = (x0: number, x1: number, y0: number, y1: number, bit: number) => {
     for (let y = firstAt(ys, y0); y < ys.length && (ys[y] as number) <= y1; y++) {
@@ -543,6 +546,7 @@ function route(
     if (c.terminals.length === 0) continue;
     const box = bodyOf(c);
     paint(box.x0, box.x1, box.y0, box.y1, 4);
+    if (clearOfText) for (const t of textsOf(c)) paint(t.x0, t.x1, t.y0, t.y1, 16);
     for (const t of c.terminals) {
       if (netOfPin(declared, c, t) === net) continue;
       const p = t.position;
@@ -633,9 +637,10 @@ function route(
           ? Math.abs((xs[column] as number) - (xs[next % xs.length] as number))
           : Math.abs((ys[row] as number) - (ys[turn === 1 ? row + 1 : row - 1] as number));
       const inPart = ((mark[i] as number) & (mark[next] as number) & 4) !== 0;
+      const onText = ((mark[i] as number) & (mark[next] as number) & 16) !== 0;
       const total =
         spent +
-        length * (inPart ? THROUGH_PART : 1) +
+        length * (inPart ? THROUGH_PART : onText ? THROUGH_TEXT : 1) +
         (turn !== d && spent > 0 ? BEND : 0) +
         (((mark[next] as number) & 2) !== 0 ? CROSSING : 0);
       const to = next * 4 + turn;
@@ -661,6 +666,23 @@ function bodyOf(c: Component) {
   const [x0, x1] = span(x);
   const [y0, y1] = span(y);
   return { x0, x1, y0, y1 };
+}
+
+/** About where the name and the value of a part with two pins are drawn: at its sides when it stands, above and below when it lies. */
+function textsOf(c: Component) {
+  const [a, b] = c.terminals;
+  if (!a || !b || c.terminals.length !== 2 || c.kind === "jack") return [];
+  const { x, y } = c.origin;
+  const name = c.name.length * 7;
+  if (a.position.x === b.position.x)
+    return [
+      { x0: x + 12, x1: x + 14 + name, y0: y - 7, y1: y + 7 },
+      { x0: x - 36, x1: x - 12, y0: y - 7, y1: y + 7 },
+    ];
+  return [
+    { x0: x - name / 2, x1: x + name / 2, y0: y - 20, y1: y - 9 },
+    { x0: x - name / 2, x1: x + name / 2, y0: y + 9, y1: y + 20 },
+  ];
 }
 
 /** The place of the first of the sorted `lines` that is not before `v`. */

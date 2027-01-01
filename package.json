@@ -1,6 +1,7 @@
 {
   "name": "@vessel-dsp/mcp",
-  "version": "0.4.0",
+  "version": "0.5.0",
+  "mcpName": "io.github.vessel-dsp/mcp",
   "description": "MCP server for Vessel DSP: an AI agent checks a guitar pedal circuit and saves it as a project in the user's account.",
   "license": "MIT",
   "keywords": ["mcp", "mcp-server", "guitar", "guitar-pedal", "effects-pedal", "circuit", "schematic", "spice", "electronics", "diy"],
@@ -23,7 +24,7 @@
   "scripts": {
     "build": "bun build src/index.ts --target=node --format=esm --outfile=dist/index.js",
     "typecheck": "tsc",
-    "test": "bun test",
+    "test": "bun test --timeout 30000",
     "prepack": "bun run build",
     "prepublishOnly": "bun run typecheck && bun run test",
     "sync-docs": "bun scripts/sync-docs.ts",
