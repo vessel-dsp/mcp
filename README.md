@@ -66,6 +66,9 @@ A key can create new projects in your account, public or private, within your pl
 projects). That is all. It cannot change or delete a project, read your private projects, or make or revoke keys. Anyone who
 has the key can create projects in your name, so revoke it if it leaks.
 
+Public projects are written by other people. The server tells your agent to treat them as data, but no label can fully stop a
+hidden instruction in one, so read what your agent asks to do before you allow it.
+
 `create_project` saves the circuit only. Board and enclosure files are documented here, but you make them on the website.
 
 ## Settings

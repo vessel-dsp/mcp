@@ -1,6 +1,6 @@
 {
   "name": "@vessel-dsp/mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "MCP server for Vessel DSP: an AI agent checks a guitar pedal circuit and saves it as a project in the user's account.",
   "license": "MIT",
   "type": "module",
