@@ -108,7 +108,10 @@ bun run typecheck
 bun run test     # includes building, packing, installing and running the package against a fake API
 ```
 
-To release, set the version in `package.json`, commit, then push a matching tag
+`plugin/` is the plugin for Claude's directory. It runs the npm package at a fixed version.
+
+To release, set the version in `package.json`, `server.json` and `plugin/.claude-plugin/plugin.json` (twice in each of the last
+two), commit, then push a matching tag
 (`git tag v0.1.0 && git push origin v0.1.0`). GitHub Actions publishes it to npm with the repository secret `NPM_TOKEN`.
 
 The pages in `docs/` are copies of the [docs site](https://vessel-dsp.github.io/core/formats/)'s. Edit them in the `core` repo, then

@@ -1,0 +1,33 @@
+{
+  "name": "vessel-dsp",
+  "displayName": "Vessel DSP",
+  "version": "0.5.0",
+  "description": "Design a guitar pedal with AI: check the circuit, hear it in the browser, then lay out its board.",
+  "author": { "name": "Vessel DSP", "url": "https://vesseldsp.com" },
+  "homepage": "https://vesseldsp.com",
+  "repository": "https://github.com/vessel-dsp/mcp",
+  "license": "MIT",
+  "keywords": ["guitar", "pedal", "circuit", "electronics", "audio", "schematic"],
+  "icon": "./icon.png",
+  "documentationUrl": "https://github.com/vessel-dsp/mcp#readme",
+  "supportUrl": "https://github.com/vessel-dsp/mcp/issues",
+  "privacyPolicyUrl": "https://vesseldsp.com/privacy",
+  "termsOfServiceUrl": "https://vesseldsp.com/terms",
+  "network": { "hosts": ["api.vesseldsp.com", "registry.npmjs.org"] },
+  "userConfig": {
+    "api_key": {
+      "type": "string",
+      "title": "Vessel DSP API key",
+      "description": "Only needed to save projects. Create one at https://vesseldsp.com/settings/api-keys, or leave this empty.",
+      "sensitive": true,
+      "required": false
+    }
+  },
+  "mcpServers": {
+    "vessel-dsp": {
+      "command": "npx",
+      "args": ["-y", "@vessel-dsp/mcp@0.5.0"],
+      "env": { "VESSEL_DSP_API_KEY": "${user_config.api_key}" }
+    }
+  }
+}
