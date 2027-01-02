@@ -126,7 +126,8 @@ bun run test     # includes building, packing, installing and running the packag
 To release, set the version in `package.json`, `server.json` and `plugin/.claude-plugin/plugin.json` (twice in each of the last
 two), commit, then push a matching tag
 (`git tag v0.1.0 && git push origin v0.1.0`). GitHub Actions publishes it to npm with the repository secret `NPM_TOKEN`.
-A version with a hyphen, such as `0.6.0-rc.1`, goes to the `next` tag and not to everyone. Do not list one in the MCP Registry.
+A version with a hyphen, such as `0.6.0-rc.1`, goes to the `next` tag and not to everyone. Set it in
+`package.json` only, and do not list it in the MCP Registry.
 
 The pages in `docs/` are copies of the [docs site](https://vessel-dsp.github.io/core/formats/)'s. Edit them in the `core` repo, then
 run `bun run sync-docs <path to core>` here.
