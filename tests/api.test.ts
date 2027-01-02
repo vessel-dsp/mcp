@@ -43,7 +43,7 @@ describe("the API", () => {
     await api.project("ann", "a/b");
     expect(calls.map((c) => c.url)).toEqual([
       "https://api.test/api/v1/pedals",
-      "https://api.test/api/v1/pedals?q=fuzz%20%26%20co&limit=5",
+      "https://api.test/api/v1/pedals?search=fuzz%20%26%20co&limit=5",
       "https://api.test/api/v1/users/ann/pedal/a%2Fb",
     ]);
     expect(calls.map((c) => auth(c.init))).toEqual([`Bearer ${KEY}`, null, null]);

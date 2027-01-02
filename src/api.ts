@@ -144,7 +144,7 @@ export class VesselApi {
   }
 
   search(query: string, limit: number): Promise<Project[]> {
-    return this.request(`/pedals?q=${encodeURIComponent(query)}&limit=${limit}`);
+    return this.request(`/pedals?search=${encodeURIComponent(query)}&limit=${limit}`);
   }
 
   /** Public projects only: it is read without the key, so a private one is never handed to the agent. */
