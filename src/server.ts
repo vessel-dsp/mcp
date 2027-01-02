@@ -245,7 +245,9 @@ export function createServer(api: VesselApi, version: string): McpServer {
         const p = await api.myProject(slug);
         circuit = p.vdspSource;
         const lines = [`${link(site, `/${p.username}/${p.slug}`)} (${p.isPublic ? "public" : "private"})`, `revision: ${p.revisionHash}`];
-        if (p.files.length > 0) lines.push(`Files beside the circuit: ${p.files.map(oneLine).join(", ")}`);
+        // The record beside a layout file (fuzz.vero.json) is the server's own work, and no tool opens it.
+        const files = p.files.filter((name) => !/\.(vero|perf|pcb|enclosure)\.json$/i.test(name));
+        if (files.length > 0) lines.push(`Files beside the circuit: ${files.map(oneLine).join(", ")}`);
         return lines.join("\n");
       });
       return about.isError ? about : { ...about, content: [...about.content, ...say(circuit).content] };
@@ -366,7 +368,14 @@ export function createServer(api: VesselApi, version: string): McpServer {
     },
     async ({ slug, file, text, hash, draft }) =>
       answer(async () => {
-        const saved = await api.saveLayout(slug, file, text, hash ?? null, draft);
+        const saved = await api.saveLayout(slug, file, text, hash ?? null, draft).catch((error) => {
+          if (hash || !(error instanceof ApiError) || error.code !== "stale_file") throw error;
+          throw new ApiError(
+            error.status,
+            error.code,
+            `The project already has ${oneLine(file)}, so its hash is needed to replace it. Nothing was saved. Read the file with get_layout_file, keep what the user has there, and save with that hash.`,
+          );
+        });
         const page = link(site, `/${saved.username}/${saved.slug}`);
         return [
           `${saved.created ? "Saved" : "Replaced"} ${oneLine(saved.name)} in ${page}`,

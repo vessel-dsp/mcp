@@ -76,8 +76,7 @@ function refusal(status: number, body: Refusal | null, retryAfter: string | null
       );
     case "stale_file":
       return say(
-        "This file is not the version you started from, so nothing was saved. If you left out the hash, the file already " +
-          "exists. Read it with get_layout_file, make your change to that version, and save with its hash. Do not undo what " +
+        "This file was changed since you read it, so nothing was saved. Read it with get_layout_file, make your change to that version, and save with its hash. Do not undo what " +
           "the user changed.",
       );
     case "layout_problems":

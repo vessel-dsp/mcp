@@ -137,6 +137,7 @@ describe("the server in Node", () => {
     expect((await call("list_my_projects")).text).toBe("fuzz (private): fuzz");
     expect((await call("get_my_project", { slug: "fuzz" })).text).toBe(EXAMPLE);
     expect(parts[0]).toContain("revision: r1");
+    expect(parts[0]).toEndWith("Files beside the circuit: a.vero, notes.txt");
     const before = received.length;
     expect((await call("update_project", { slug: "fuzz", vdsp: "nothing", revision: "r1" })).isError).toBe(true);
     const stale = await call("update_project", { slug: "fuzz", vdsp: EXAMPLE, revision: "r0" });
@@ -170,7 +171,8 @@ describe("the server in Node", () => {
     for (const [name, args, words] of [
       ["check_layout_file", { ...at, text: "bad" }, "R1 is missing"],
       ["save_layout_file", { ...at, text: "bad", hash: "h1" }, "R1 is missing"],
-      ["save_layout_file", { ...at, text: "good" }, "Read it with get_layout_file"],
+      ["save_layout_file", { ...at, text: "good" }, "its hash is needed"],
+      ["save_layout_file", { ...at, text: "good", hash: "h0" }, "was changed since you read it"],
       ["save_layout_file", { slug: "fuzz", file: "notes.txt", text: "good" }, "ends in .vero"],
     ] as const) {
       const refused = await call(name, args);
