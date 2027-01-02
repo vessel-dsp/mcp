@@ -1,5 +1,7 @@
 # Vessel DSP MCP server
 
+[![vessel-dsp/mcp MCP server](https://glama.ai/mcp/servers/vessel-dsp/mcp/badges/score.svg)](https://glama.ai/mcp/servers/vessel-dsp/mcp)
+
 Lets an AI agent (Claude, Cursor, VS Code, or anything else that speaks [MCP](https://modelcontextprotocol.io)) design a guitar
 pedal circuit, check that it makes sound, and save it as a project in your [Vessel DSP](https://vesseldsp.com) account. You
 then open it in the browser to hear it, change it, and lay out the board and the box.
@@ -86,12 +88,17 @@ hidden instruction in one, so read what your agent asks to do before you allow i
 
 | Variable | Meaning |
 |---|---|
-| `VESSEL_DSP_API_KEY` | Your API key. Only `create_project` sends it. |
+| `VESSEL_DSP_API_KEY` | Your API key. Only the four tools that need a key send it, and only to the API address below. |
 | `VESSEL_DSP_API_URL` | Another API, over https or on localhost. Default `https://api.vesseldsp.com`. |
 | `VESSEL_DSP_SITE_URL` | The website in the links, for an API that is not one of Vessel DSP's own (such as localhost). |
 
 For staging, set `VESSEL_DSP_API_URL` to `https://api-staging.vesseldsp.com` and use a key made on
 https://staging.vesseldsp.com. The links then point there too.
+
+## On Glama
+
+The [Glama listing](https://glama.ai/mcp/servers/vessel-dsp/mcp) shows this server's tools and its quality score. You can look
+through them there before you install anything.
 
 ## Development
 
