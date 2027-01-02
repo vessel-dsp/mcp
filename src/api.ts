@@ -6,9 +6,12 @@ const SITES: Record<string, string> = {
   "https://api-staging.vesseldsp.com": "https://staging.vesseldsp.com",
 };
 
+/** A link for the user. The mark tells the website's own statistics that an AI assistant gave it; it says nothing about the user. */
+export const link = (site: string, path: string) => `${site}${path}?utm_source=mcp&utm_medium=ai-assistant`;
+
 export const keyHelp = (site: string) => `To save projects, Vessel DSP needs an API key from the user's own account:
-1. Create a free account: ${site}/signup
-2. Open Settings, then API keys: ${site}/settings/api-keys
+1. Create a free account: ${link(site, "/signup")}
+2. Open Settings, then API keys: ${link(site, "/settings/api-keys")}
 3. Create a key and put it in this MCP server's settings as VESSEL_DSP_API_KEY, then restart the server.
 Ask the user to do this themselves. Do not ask them to paste the key into the chat.`;
 
@@ -41,8 +44,17 @@ function when(retryAfter: string | null): string {
 interface Refusal {
   code?: string;
   error?: string;
-  details?: { limit?: number };
+  details?: { limit?: number; problems?: string[]; warnings?: string[] };
 }
+
+const list = (title: string, lines: string[] | undefined) =>
+  lines?.length ? [title, ...lines.map((line) => `- ${line}`)] : [];
+
+/** What the check of a layout file found, for the agent to mend. */
+export const describeLayout = (found: { problems?: string[]; warnings?: string[] }) => [
+  ...list("Problems:", found.problems),
+  ...list("Warnings:", found.warnings),
+];
 
 /** What the agent is told about a refusal: what happened and what to do next. */
 function refusal(status: number, body: Refusal | null, retryAfter: string | null, signed: boolean, site: string) {
@@ -62,6 +74,20 @@ function refusal(status: number, body: Refusal | null, retryAfter: string | null
         "The project was changed since you read it, so nothing was saved. Read it again with get_my_project, make your " +
           "change to that version, and save with its new revision. Do not undo what the user changed.",
       );
+    case "stale_file":
+      return say(
+        "This file is not the version you started from, so nothing was saved. If you left out the hash, the file already " +
+          "exists. Read it with get_layout_file, make your change to that version, and save with its hash. Do not undo what " +
+          "the user changed.",
+      );
+    case "layout_problems":
+      return say(
+        ["Nothing was saved: the file has problems. Mend them and check again.", ...describeLayout(body?.details ?? {})].join("\n"),
+      );
+    case "unreadable_layout":
+      return say(`The file cannot be read, and nothing was saved. ${body?.error ?? ""}\nget_layout_guide shows how each line is written.`);
+    case "circuit_not_layable":
+      return say(`No board can be made from this circuit yet: ${body?.error ?? "it does not read"}. Mend the circuit first.`);
     case "rate_limited":
       return say(`Too many requests. Try again ${when(retryAfter)}.`);
     case "plan_required":
@@ -117,15 +143,42 @@ export interface MyProject {
   revisionHash: string;
 }
 
+export type BoardKind = "vero" | "perf" | "pcb";
+
+/** What a board of a project has to hold, and an empty one to start from. */
+export interface BoardParts {
+  parts: { id: string; family: string; value: string | null; pins: string[]; extra?: Record<string, string> }[];
+  pads: string[];
+  nets: string[][];
+  start: string;
+}
+
+export interface LayoutCheck {
+  name: string;
+  problems: string[];
+  warnings: string[];
+}
+
+const json = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+const mineAt = (slug: string, rest = "") => `/agent/projects/${encodeURIComponent(slug)}${rest}`;
+const fileAt = (slug: string, file: string, rest = "") => mineAt(slug, `/files/${encodeURIComponent(file)}${rest}`);
+
+/** Each call names the tool it is for (`X-Vessel-Tool`), so that Vessel DSP can count how often a tool is used. */
 export class VesselApi {
   constructor(
     readonly config: Config,
     private readonly fetcher: typeof fetch = fetch,
   ) {}
 
-  private async request<T>(path: string, init: RequestInit = {}, signed = false): Promise<T> {
+  private async request<T>(tool: string | null, path: string, init: RequestInit = {}, signed = false): Promise<T> {
     const headers = new Headers(init.headers);
     headers.set("Accept", "application/json");
+    if (tool) headers.set("X-Vessel-Tool", tool);
     if (signed) {
       if (!this.config.apiKey) throw new ApiError(401, "no_key", keyHelp(this.config.siteUrl));
       headers.set("Authorization", `Bearer ${this.config.apiKey}`);
@@ -144,45 +197,54 @@ export class VesselApi {
   }
 
   search(query: string, limit: number): Promise<Project[]> {
-    return this.request(`/pedals?search=${encodeURIComponent(query)}&limit=${limit}`);
+    return this.request("search_projects", `/pedals?search=${encodeURIComponent(query)}&limit=${limit}`);
   }
 
   /** Public projects only: it is read without the key, so a private one is never handed to the agent. */
   project(username: string, slug: string): Promise<Project> {
-    return this.request(
-      `/users/${encodeURIComponent(username)}/pedal/${encodeURIComponent(slug)}`,
-    );
+    return this.request("get_project", `/users/${encodeURIComponent(username)}/pedal/${encodeURIComponent(slug)}`);
   }
 
   create(project: NewProject): Promise<Project> {
-    return this.request(
-      "/pedals",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...project, name: project.slug }),
-      },
-      true,
-    );
+    return this.request("create_project", "/pedals", json("POST", { ...project, name: project.slug }), true);
   }
 
   mine(): Promise<MyProject[]> {
-    return this.request("/agent/projects", {}, true);
+    return this.request("list_my_projects", "/agent/projects", {}, true);
   }
 
-  myProject(slug: string): Promise<MyProject & { username: string; vdspSource: string; files: string[] }> {
-    return this.request(`/agent/projects/${encodeURIComponent(slug)}`, {}, true);
+  /** `tool` is null when another tool reads the project for its own work, which is not a use of get_my_project. */
+  myProject(
+    slug: string,
+    tool: "get_my_project" | null = "get_my_project",
+  ): Promise<MyProject & { username: string; vdspSource: string; files: string[] }> {
+    return this.request(tool, mineAt(slug), {}, true);
   }
 
   update(slug: string, vdspSource: string, baseRevision: string): Promise<{ changed: boolean }> {
-    return this.request(
-      `/agent/projects/${encodeURIComponent(slug)}`,
-      {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ vdspSource, baseRevision }),
-      },
-      true,
-    );
+    return this.request("update_project", mineAt(slug), json("PUT", { vdspSource, baseRevision }), true);
+  }
+
+  boardParts(slug: string, kind: BoardKind, onboard?: string): Promise<BoardParts> {
+    const on = onboard === undefined ? "" : `&onboard=${encodeURIComponent(onboard)}`;
+    return this.request("get_board_parts", mineAt(slug, `/board-parts?kind=${kind}${on}`), {}, true);
+  }
+
+  layoutFile(slug: string, file: string): Promise<{ name: string; text: string; hash: string }> {
+    return this.request("get_layout_file", fileAt(slug, file), {}, true);
+  }
+
+  checkLayout(slug: string, file: string, text: string): Promise<LayoutCheck> {
+    return this.request("check_layout_file", fileAt(slug, file, "/check"), json("POST", { text }), true);
+  }
+
+  saveLayout(
+    slug: string,
+    file: string,
+    text: string,
+    baseHash: string | null,
+    draft: boolean,
+  ): Promise<LayoutCheck & { username: string; slug: string; hash: string; created: boolean }> {
+    return this.request("save_layout_file", fileAt(slug, file), json("PUT", { text, baseHash, draft }), true);
   }
 }

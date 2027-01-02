@@ -31,6 +31,9 @@ jobs:
           test "$expected" = "$GITHUB_REF_NAME" || { echo "::error::Tag $GITHUB_REF_NAME does not match package.json ($expected)"; exit 1; }
       - run: bun install --frozen-lockfile
       # `prepublishOnly` runs the types and the tests, `prepack` builds.
-      - run: npm publish --access public
+      # A test version (0.6.0-rc.1) goes to `next`, so that nobody gets it without asking for it.
+      - run: |
+          case "$GITHUB_REF_NAME" in *-*) channel=next ;; *) channel=latest ;; esac
+          npm publish --access public --tag "$channel"
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

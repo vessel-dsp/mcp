@@ -4,9 +4,9 @@
 
 Lets an AI agent (Claude, Cursor, VS Code, or anything else that speaks [MCP](https://modelcontextprotocol.io)) design a guitar
 pedal circuit, check that it makes sound, and save it as a project in your [Vessel DSP](https://vesseldsp.com) account. You
-then open it in the browser to hear it, change it, and lay out the board and the box.
+then open it in the browser to hear it and change it. The agent can also lay out the board and the box for it.
 
-`check_circuit`, `get_circuit_guide`, `get_format_docs`, `search_projects` and `get_project` need no account and no key.
+`check_circuit`, `get_circuit_guide`, `get_layout_guide`, `get_format_docs`, `search_projects` and `get_project` need no account and no key.
 
 ## Install
 
@@ -61,6 +61,11 @@ Then ask, for example: "Design a simple one-transistor fuzz, check it, and save 
 | `list_my_projects` | Lists the projects made with an API key | yes |
 | `get_my_project` | Reads one of them, as it is now | yes |
 | `update_project` | Checks a changed circuit, draws what it joins differently and saves it as a new revision of one of them | yes |
+| `get_layout_guide` | How to write a `.vero`, `.perf`, `.pcb` or `.enclosure` file, with a working example | no |
+| `get_board_parts` | The parts, pads and nets a board of a project must hold, and an empty board file | yes |
+| `get_layout_file` | Reads a board or enclosure file of a project | yes |
+| `check_layout_file` | Checks one against the project's circuit, by the website editor's rules | yes |
+| `save_layout_file` | Checks one and saves it in the project | yes |
 
 A check is a simulation. It says the circuit runs and how loud a test tone comes out, not that a pedal built from it will work.
 It runs in a separate process and is stopped after 30 seconds, so a very large circuit gets a message instead of a result.
@@ -72,28 +77,36 @@ circuit. Wires you drew yourself stay where they still fit. In a very large circ
 Every knob and switch gets a place on the player's panel. The server adds a knob your agent forgot to declare. It refuses to save a
 toggle switch without a name, which the player would hide, and tells the agent what to add.
 
+A board is checked against the circuit saved in the project, so a part left out, a short or an open connection is found before the
+file is saved. A file with problems is saved only as unfinished work, when you ask for that. No problems means the board matches the
+circuit by the editor's rules. It does not mean that anyone has built it, so look at it on the website first.
+
 ## What a key can do
 
 A key can create projects in your account, public or private, within your plan's limits (a free account holds 3 private
-projects). It can also read and change the circuit of projects made with any of your keys; every earlier revision is kept. It cannot
+projects). It can also read and change the circuit of projects made with any of your keys; every earlier revision is kept. In
+those projects it can also read and replace the board and enclosure files, and there the earlier version is not kept. It cannot
 see or change projects you made on the website, and it cannot delete or rename a project, make one public, or manage keys. Anyone
 who has the key can do the same, so revoke it if it leaks.
 
 Public projects are written by other people. The server tells your agent to treat them as data, but no label can fully stop a
 hidden instruction in one, so read what your agent asks to do before you allow it.
 
-`create_project` and `update_project` save the circuit only. Board and enclosure files are documented here, but you make them on the website.
+Each request names the tool it is for, so that we can count how often each tool is used in a day. The count holds no account, circuit
+or address. The links to our website carry `utm_source=mcp`, so our visitor statistics show that an AI assistant gave them.
 
 ## Settings
 
 | Variable | Meaning |
 |---|---|
-| `VESSEL_DSP_API_KEY` | Your API key. Only the four tools that need a key send it, and only to the API address below. |
+| `VESSEL_DSP_API_KEY` | Your API key. Only the tools that need a key send it, and only to the API address below. |
 | `VESSEL_DSP_API_URL` | Another API, over https or on localhost. Default `https://api.vesseldsp.com`. |
 | `VESSEL_DSP_SITE_URL` | The website in the links, for an API that is not one of Vessel DSP's own (such as localhost). |
 
 For staging, set `VESSEL_DSP_API_URL` to `https://api-staging.vesseldsp.com` and use a key made on
 https://staging.vesseldsp.com. The links then point there too.
+
+A version that is still being tested is published as `@vessel-dsp/mcp@next`. Plain `@vessel-dsp/mcp` is always the released one.
 
 ## On Glama
 
@@ -113,6 +126,7 @@ bun run test     # includes building, packing, installing and running the packag
 To release, set the version in `package.json`, `server.json` and `plugin/.claude-plugin/plugin.json` (twice in each of the last
 two), commit, then push a matching tag
 (`git tag v0.1.0 && git push origin v0.1.0`). GitHub Actions publishes it to npm with the repository secret `NPM_TOKEN`.
+A version with a hyphen, such as `0.6.0-rc.1`, goes to the `next` tag and not to everyone. Do not list one in the MCP Registry.
 
 The pages in `docs/` are copies of the [docs site](https://vessel-dsp.github.io/core/formats/)'s. Edit them in the `core` repo, then
 run `bun run sync-docs <path to core>` here.

@@ -1,10 +1,11 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { ApiError, keyHelp, type VesselApi } from "./api.js";
+import { ApiError, type BoardParts, describeLayout, keyHelp, link, type VesselApi } from "./api.js";
 import { type CheckResult, checkCircuit } from "./check.js";
 import { describeDrawing, drawCircuit } from "./draw.js";
 import { FORMAT_NAMES, FORMAT_PAGES } from "./formats.js";
 import { GUIDE } from "./guide.js";
+import { LAYOUT_KINDS, layoutGuide } from "./layout-guide.js";
 import { declarePanel, describeAdded, describeUnnamed } from "./panel.js";
 
 export function describeCheck(result: CheckResult): string {
@@ -28,6 +29,25 @@ const FROM_STRANGERS =
 
 /** One line of a stranger's text, so that it cannot pass for a line of this server's own. */
 const oneLine = (text: string) => text.replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim().slice(0, 300);
+
+/** The parts, pads and nets of a board as lines, in the words the file uses. */
+function describeBoardParts(found: BoardParts): string {
+  const part = (p: BoardParts["parts"][number]) => {
+    const extra = Object.entries(p.extra ?? {}).map(([name, value]) => `${name}=${value}`);
+    return [p.id, p.family, p.value ?? "-", `pins: ${p.pins.join(", ")}`, ...extra].join("  ");
+  };
+  return [
+    "Parts (id, family, value, pins). A value of - means none, and the file says - too:",
+    ...found.parts.map(part),
+    "",
+    `Pads for the wires that leave the board: ${found.pads.join(", ") || "none"}`,
+    "",
+    "Nets (number: what it joins):",
+    ...found.nets.map((net, i) => `${i}: ${net.join(", ")}`),
+    "",
+    "The empty board file:",
+  ].join("\n");
+}
 
 export function createServer(api: VesselApi, version: string): McpServer {
   const server = new McpServer({ name: "vessel-dsp", version });
@@ -124,7 +144,7 @@ export function createServer(api: VesselApi, version: string): McpServer {
         return [
           FROM_STRANGERS,
           ...found.map(
-            (p) => `${p.username}/${p.slug}: ${oneLine(p.description || p.name)} (${site}/${p.username}/${p.slug})`,
+            (p) => `${p.username}/${p.slug}: ${oneLine(p.description || p.name)} (${link(site, `/${p.username}/${p.slug}`)})`,
           ),
         ].join("\n");
       }),
@@ -181,7 +201,7 @@ export function createServer(api: VesselApi, version: string): McpServer {
         const panel = declarePanel(drawn.vdsp);
         const made = await api.create({ slug, vdspSource: panel.vdsp, description, tags, isPublic });
         return [
-          `Saved as a ${made.isPublic ? "public" : "private"} project: ${site}/${made.username}/${made.slug}`,
+          `Saved as a ${made.isPublic ? "public" : "private"} project: ${link(site, `/${made.username}/${made.slug}`)}`,
           ...describeDrawing(drawn),
           ...describeAdded(panel),
           describeCheck(result),
@@ -224,12 +244,139 @@ export function createServer(api: VesselApi, version: string): McpServer {
       const about = await answer(async () => {
         const p = await api.myProject(slug);
         circuit = p.vdspSource;
-        const lines = [`${site}/${p.username}/${p.slug} (${p.isPublic ? "public" : "private"})`, `revision: ${p.revisionHash}`];
+        const lines = [`${link(site, `/${p.username}/${p.slug}`)} (${p.isPublic ? "public" : "private"})`, `revision: ${p.revisionHash}`];
         if (p.files.length > 0) lines.push(`Files beside the circuit: ${p.files.map(oneLine).join(", ")}`);
         return lines.join("\n");
       });
       return about.isError ? about : { ...about, content: [...about.content, ...say(circuit).content] };
     },
+  );
+
+  const file = z
+    .string()
+    .min(6)
+    .max(100)
+    .regex(/\.(vero|perf|pcb|enclosure)$/i, "The name ends in .vero, .perf, .pcb or .enclosure.")
+    .describe("The file's name, such as my-first-fuzz.vero.");
+  const layoutText = z.string().min(1).max(512 * 1024).describe("The whole file, not only the changed lines.");
+
+  server.registerTool(
+    "get_layout_guide",
+    {
+      title: "How to write a board or enclosure file",
+      description:
+        "How to lay out a veroboard (.vero), perfboard (.perf), PCB (.pcb) or enclosure (.enclosure) file, with a working example. Read this before writing or changing one.",
+      inputSchema: { kind: z.enum(LAYOUT_KINDS) },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async ({ kind }) => say(layoutGuide(kind)),
+  );
+
+  server.registerTool(
+    "get_board_parts",
+    {
+      title: "Parts and nets for a board",
+      description:
+        "For a project list_my_projects shows: every part with its pin names, every pad and every net a board of its saved circuit must hold, and an empty board file to start from.",
+      inputSchema: {
+        slug,
+        kind: z.enum(["vero", "perf", "pcb"]),
+        onboard: z
+          .string()
+          .regex(/^(none|(pots|jacks|dc)(\+(pots|jacks|dc))*)$/, "Use none, or pots, jacks and dc joined by +.")
+          .optional()
+          .describe("PCB only: the controls soldered to the board, such as pots+jacks, or none. Leave it out to use what the circuit says."),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ slug, kind, onboard }) => {
+      let start = "";
+      const about = await answer(async () => {
+        const found = await api.boardParts(slug, kind, onboard);
+        start = found.start;
+        return describeBoardParts(found);
+      });
+      return about.isError ? about : { ...about, content: [...about.content, ...say(start).content] };
+    },
+  );
+
+  server.registerTool(
+    "get_layout_file",
+    {
+      title: "Read a board or enclosure file",
+      description:
+        "Reads a board or enclosure file of a project list_my_projects shows, with the hash save_layout_file needs. get_my_project lists the file names. Read it just before you change it: the user may have edited it.",
+      inputSchema: { slug, file },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ slug, file }) => {
+      let text = "";
+      const about = await answer(async () => {
+        const found = await api.layoutFile(slug, file);
+        text = found.text;
+        return `${oneLine(found.name)}\nhash: ${found.hash}`;
+      });
+      return about.isError ? about : { ...about, content: [...about.content, ...say(text).content] };
+    },
+  );
+
+  server.registerTool(
+    "check_layout_file",
+    {
+      title: "Check a board or enclosure file",
+      description:
+        "Checks a board or enclosure file against the project's saved circuit, by the website editor's own rules: missing parts, shorts, open connections, parts that overlap or do not fit the box. Saves nothing.",
+      inputSchema: { slug, file, text: layoutText },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ slug, file, text }) => {
+      let bad = false;
+      const found = await answer(async () => {
+        const result = await api.checkLayout(slug, file, text);
+        bad = result.problems.length > 0;
+        const head = bad ? "The file reads, but it is not right yet." : "No problems found. It can be saved.";
+        return [head, ...describeLayout(result)].join("\n");
+      });
+      return { ...found, isError: found.isError || bad };
+    },
+  );
+
+  server.registerTool(
+    "save_layout_file",
+    {
+      title: "Save a board or enclosure file",
+      description:
+        "Checks a board or enclosure file and saves it in a project list_my_projects shows. It replaces the file of that name, and the earlier version is not kept, so ask the user first. A file with problems is not saved.",
+      inputSchema: {
+        slug,
+        file,
+        text: layoutText,
+        hash: z
+          .string()
+          .min(1)
+          .max(64)
+          .optional()
+          .describe("The hash get_layout_file gave with the version you changed. Leave it out only for a new file."),
+        draft: z
+          .boolean()
+          .default(false)
+          .describe("True saves a file that still has problems. Only if the user asked to keep unfinished work."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    },
+    async ({ slug, file, text, hash, draft }) =>
+      answer(async () => {
+        const saved = await api.saveLayout(slug, file, text, hash ?? null, draft);
+        const page = link(site, `/${saved.username}/${saved.slug}`);
+        return [
+          `${saved.created ? "Saved" : "Replaced"} ${oneLine(saved.name)} in ${page}`,
+          `hash: ${saved.hash}`,
+          saved.problems.length > 0
+            ? "It was saved as unfinished work. Tell the user not to build it yet."
+            : "No problems found. Ask the user to look at it on the website before building.",
+          ...describeLayout(saved),
+        ].join("\n");
+      }),
   );
 
   server.registerTool(
@@ -252,20 +399,20 @@ export function createServer(api: VesselApi, version: string): McpServer {
       const unnamed = describeUnnamed(declarePanel(source));
       if (unnamed.length > 0) return say(["Nothing was saved.", ...unnamed].join("\n"), true);
       return answer(async () => {
-        const project = await api.myProject(slug);
+        const project = await api.myProject(slug, null);
         const drawn = drawCircuit(source);
         const panel = declarePanel(drawn.vdsp);
         const { changed } = await api.update(slug, panel.vdsp, revision);
         const lines = [
           changed
-            ? `Saved a new revision of ${site}/${project.username}/${project.slug}. The earlier one is kept in its history.`
+            ? `Saved a new revision; the earlier one is kept in its history: ${link(site, `/${project.username}/${project.slug}`)}`
             : "The circuit is the same as the saved one, so nothing changed.",
         ];
         if (changed) lines.push(...describeDrawing(drawn), ...describeAdded(panel));
         const made = project.files.filter((name) => /\.(vero|perf|pcb|enclosure)$/i.test(name));
         if (changed && made.length > 0)
           lines.push(
-            `Tell the user: ${made.map(oneLine).join(", ")} may no longer match the circuit. Check the Board and Enclosure tabs before building.`,
+            `Tell the user: ${made.map(oneLine).join(", ")} may no longer match the circuit. Read each with get_layout_file, test it with check_layout_file, and offer to mend it.`,
           );
         return [...lines, describeCheck(result)].join("\n");
       });

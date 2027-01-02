@@ -47,6 +47,11 @@ describe("the API", () => {
       "https://api.test/api/v1/users/ann/pedal/a%2Fb",
     ]);
     expect(calls.map((c) => auth(c.init))).toEqual([`Bearer ${KEY}`, null, null]);
+    expect(calls.map((c) => new Headers(c.init.headers).get("x-vessel-tool"))).toEqual([
+      "create_project",
+      "search_projects",
+      "get_project",
+    ]);
     expect(calls.every((c) => c.init.redirect === "error")).toBe(true);
     expect(JSON.parse(String(calls[0]?.init.body))).toEqual({
       slug: "my-fuzz",
@@ -75,6 +80,11 @@ describe("the API", () => {
     expect(plan).toContain("3 private projects");
     expect(plan).toContain("only if the user agrees");
     expect(await create(403, { code: "project_limit", details: { limit: 50 } })).toContain("(50)");
+    expect(await create(409, { code: "stale_file" })).toContain("get_layout_file");
+    const wrong = await create(422, { code: "layout_problems", details: { problems: ["R1 is missing"], warnings: ["W"] } });
+    expect(wrong).toContain("Problems:\n- R1 is missing\nWarnings:\n- W");
+    expect(await create(422, { code: "unreadable_layout", error: "Line 3: no." })).toContain("Line 3: no.");
+    expect(await create(422, { code: "circuit_not_layable", error: "empty" })).toContain("yet: empty.");
     expect(await create(413, { code: "source_too_large", error: "Too big." })).toBe("Too big.");
   });
 });

@@ -23,6 +23,30 @@ const api = Bun.serve({
       });
     if (url.pathname.startsWith("/api/v1/agent/projects")) {
       if (request.headers.get("authorization") !== "Bearer vdsp_k") return Response.json({ code: "invalid_key" }, { status: 401 });
+      if (url.pathname.endsWith("/board-parts"))
+        return Response.json({
+          success: true,
+          data: {
+            parts: [{ id: "R1", family: "resistor", value: "1k", pins: ["a", "b"], extra: { lean: "1" } }],
+            pads: ["GND"],
+            nets: [["R1.a", "GND"]],
+            start: `VERO 4x4 ${url.search}`,
+          },
+        });
+      if (url.pathname.includes("/files/")) {
+        if (request.method === "GET")
+          return Response.json({ success: true, data: { name: "fuzz.vero", text: "VERO 4x4", hash: "h1" } });
+        const sent = (await request.json()) as Record<string, unknown>;
+        const problems = sent.text === "bad" ? ["R1 is missing"] : [];
+        if (request.method === "POST")
+          return Response.json({ success: true, data: { name: "fuzz.vero", problems, warnings: ["Look twice"] } });
+        if (sent.baseHash !== "h1") return Response.json({ code: "stale_file" }, { status: 409 });
+        if (problems.length > 0 && !sent.draft)
+          return Response.json({ code: "layout_problems", details: { problems, warnings: [] } }, { status: 422 });
+        received.push({ path: url.pathname, key: request.headers.get("x-vessel-tool"), body: sent });
+        const data = { username: "ann", slug: "fuzz", name: "fuzz.vero", hash: "h2", created: false, problems, warnings: [] };
+        return Response.json({ success: true, data });
+      }
       if (request.method === "PUT") {
         const sent = (await request.json()) as Record<string, unknown>;
         if (sent.baseRevision !== "r1") return Response.json({ code: "stale_base" }, { status: 409 });
@@ -125,6 +149,46 @@ describe("the server in Node", () => {
     const nokey = await connect();
     expect((await nokey("list_my_projects")).text).toContain("/settings/api-keys");
   }, 30_000);
+
+  test("a board is read, checked and saved; one with problems or an old hash is not", async () => {
+    const call = await connect("vdsp_k");
+    for (const kind of ["vero", "perf", "pcb", "enclosure"])
+      expect((await call("get_layout_guide", { kind })).text).toContain("A complete example");
+    expect((await call("get_board_parts", { slug: "fuzz", kind: "pcb", onboard: "pots+dc" })).text).toBe(
+      "VERO 4x4 ?kind=pcb&onboard=pots%2Bdc",
+    );
+    expect(parts[0]).toContain("R1  resistor  1k  pins: a, b  lean=1");
+    expect(parts[0]).toContain("0: R1.a, GND");
+    expect((await call("get_layout_file", { slug: "fuzz", file: "fuzz.vero" })).text).toBe("VERO 4x4");
+    expect(parts[0]).toContain("hash: h1");
+
+    const before = received.length;
+    const at = { slug: "fuzz", file: "fuzz.vero" };
+    const good = await call("check_layout_file", { ...at, text: "good" });
+    expect(good).toMatchObject({ isError: false });
+    expect(good.text).toContain("- Look twice");
+    for (const [name, args, words] of [
+      ["check_layout_file", { ...at, text: "bad" }, "R1 is missing"],
+      ["save_layout_file", { ...at, text: "bad", hash: "h1" }, "R1 is missing"],
+      ["save_layout_file", { ...at, text: "good" }, "Read it with get_layout_file"],
+      ["save_layout_file", { slug: "fuzz", file: "notes.txt", text: "good" }, "ends in .vero"],
+    ] as const) {
+      const refused = await call(name, args);
+      expect(refused.isError).toBe(true);
+      expect(refused.text).toContain(words);
+    }
+    expect(received).toHaveLength(before);
+
+    const saved = await call("save_layout_file", { ...at, text: "good", hash: "h1" });
+    expect(saved.text).toContain("Replaced fuzz.vero in https://vesseldsp.com/ann/fuzz?utm_source=mcp&utm_medium=ai-assistant");
+    expect(received.pop()).toEqual({
+      path: "/api/v1/agent/projects/fuzz/files/fuzz.vero",
+      key: "save_layout_file",
+      body: { text: "good", baseHash: "h1", draft: false },
+    });
+    expect((await call("save_layout_file", { ...at, text: "bad", hash: "h1", draft: true })).text).toContain("not to build it yet");
+    received.pop();
+  });
 
   test("with a key: a working circuit is saved private by default, a broken one is not sent", async () => {
     const call = await connect("vdsp_k");
