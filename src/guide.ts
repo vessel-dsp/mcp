@@ -78,6 +78,8 @@ Rules:
 - Write one key per line, as in the example. Inline maps such as { x: 0, y: 0 } are refused.
 - Every pin needs its \`role\`:
   - resistor, capacitor, inductor: end, end
+    An electrolytic capacitor (1 uF or more) has a plus side: name its pins \`anode\` (plus, the side with the higher DC voltage) and
+    \`cathode\` (minus), with the role \`end\` for both. Fitted the wrong way round it can fail. Smaller ones are \`a\` and \`b\`.
   - diode: anode, cathode
   - bjt: collector, base, emitter (and Polarity npn or pnp)
   - jfet, mosfet: drain, gate, source

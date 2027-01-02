@@ -36,11 +36,15 @@ function describeBoardParts(found: BoardParts): string {
     const extra = Object.entries(p.extra ?? {}).map(([name, value]) => `${name}=${value}`);
     return [p.id, p.family, p.value ?? "-", `pins: ${p.pins.join(", ")}`, ...extra].join("  ");
   };
+  const unmarked = found.parts.filter((p) => p.family === "electrolytic" && !p.pins.some((pin) => /^(anode|positive|pos|plus|\+)$/i.test(pin))).map((p) => p.id);
+  const polarity = `The circuit does not say which side of ${unmarked.join(", ")} is plus, so the builder cannot know how to fit them. Before you lay out the board, name their pins anode (plus) and cathode (minus) in the circuit and save it with update_project.`;
   return [
+    ...(unmarked.length > 0 ? [polarity, ""] : []),
     "Parts (id, family, value, pins). A value of - means none, and the file says - too:",
     ...found.parts.map(part),
     "",
     `Pads for the wires that leave the board: ${found.pads.join(", ") || "none"}`,
+    "A terminal that is not listed, such as a volume knob's wiper that goes straight to the output jack, is wired off the board and gets no pad.",
     "",
     "Nets (number: what it joins):",
     ...found.nets.map((net, i) => `${i}: ${net.join(", ")}`),
@@ -267,7 +271,7 @@ export function createServer(api: VesselApi, version: string): McpServer {
     {
       title: "How to write a board or enclosure file",
       description:
-        "How to lay out a veroboard (.vero), perfboard (.perf), PCB (.pcb) or enclosure (.enclosure) file, with a working example. Read this before writing or changing one.",
+        "How to lay out a veroboard (.vero), perfboard (.perf), PCB (.pcb) or enclosure (.enclosure) file, with a working example. Takes kind: vero, perf, pcb or enclosure. Read this before writing or changing one.",
       inputSchema: { kind: z.enum(LAYOUT_KINDS) },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -279,7 +283,7 @@ export function createServer(api: VesselApi, version: string): McpServer {
     {
       title: "Parts and nets for a board",
       description:
-        "For a project list_my_projects shows: every part with its pin names, every pad and every net a board of its saved circuit must hold, and an empty board file to start from.",
+        "For a project list_my_projects shows: every part with its pin names, every pad and every net a board of its saved circuit must hold, and an empty board file to start from. Takes slug, and kind: vero, perf or pcb.",
       inputSchema: {
         slug,
         kind: z.enum(["vero", "perf", "pcb"]),
@@ -327,7 +331,7 @@ export function createServer(api: VesselApi, version: string): McpServer {
     {
       title: "Check a board or enclosure file",
       description:
-        "Checks a board or enclosure file against the project's saved circuit, by the website editor's own rules: missing parts, shorts, open connections, parts that overlap or do not fit the box. Saves nothing.",
+        "Checks a board or enclosure file against the project's saved circuit, by the website editor's own rules: missing parts, shorts, open connections, parts that overlap or do not fit the box. Takes slug, file (its name, such as my-first-fuzz.vero) and text (the whole file). Saves nothing.",
       inputSchema: { slug, file, text: layoutText },
       annotations: { readOnlyHint: true },
     },

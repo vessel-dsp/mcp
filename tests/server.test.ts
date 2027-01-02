@@ -27,7 +27,11 @@ const api = Bun.serve({
         return Response.json({
           success: true,
           data: {
-            parts: [{ id: "R1", family: "resistor", value: "1k", pins: ["a", "b"], extra: { lean: "1" } }],
+            parts: [
+              { id: "R1", family: "resistor", value: "1k", pins: ["a", "b"], extra: { lean: "1" } },
+              { id: "C1", family: "electrolytic", value: "10u", pins: ["a", "b"] },
+              { id: "C2", family: "electrolytic", value: "10u", pins: ["anode", "cathode"] },
+            ],
             pads: ["GND"],
             nets: [["R1.a", "GND"]],
             start: `VERO 4x4 ${url.search}`,
@@ -160,6 +164,7 @@ describe("the server in Node", () => {
     );
     expect(parts[0]).toContain("R1  resistor  1k  pins: a, b  lean=1");
     expect(parts[0]).toContain("0: R1.a, GND");
+    expect(parts[0]).toContain("which side of C1 is plus");
     expect((await call("get_layout_file", { slug: "fuzz", file: "fuzz.vero" })).text).toBe("VERO 4x4");
     expect(parts[0]).toContain("hash: h1");
 

@@ -80,11 +80,11 @@ panel jacks=sides dc=top jack=nys229 socket=barrel battery=0 bezel=chrome
 const KINDS: Record<LayoutKind, string> = {
   vero: `Veroboard (.vero): each lettered row is one copper strip, and everything on a strip is joined.
 - Two pins of different nets on one strip need a cut (X) between them. Put X in the row's picture, in a hole with nothing in it. It is the only
-  mark that is read; write . everywhere else. A row line starts with its letter and the marks start at the sixth character.
+  mark that is read; write . everywhere else. In a saved file o is a pin, # a part's body, w a wire and L a link. A row line starts with its letter and the marks start at the sixth character.
 - A hole is written 5C: column 5, row C. Two-pin parts normally stand across strips, in one column.
 - A dip8 straddles two columns three apart, pins 1 to 4 down one and 5 to 8 up the other: cut each of its four strips between them.
 - A transistor (to92) has its three pins in three rows next to each other, in one column.
-- LINK 1A-1C joins two strips. Put the wires (WIRE) in the first or last column or row.`,
+- LINK 1A-1C joins two strips. It takes the hole at each end, and it must not pass over a wire's hole. Put the wires (WIRE) in the first or last column or row.`,
   perf: `Perfboard (.perf): plain pads with no copper. You lay all of it, underneath, as TRACE lines.
 - A hole is written 5E: column 5, row E. TRACE <net number> 1A-1F 1F-2F: each run is straight or exactly diagonal.
 - Traces of different nets must not share a hole or cross. To get past one, go round it, or use JUMPER J1 3B-3F.
@@ -97,7 +97,7 @@ const KINDS: Record<LayoutKind, string> = {
 - pour=ground fills the bottom with ground, which joins most ground pads for you. It is the usual choice. Keep parts of the fill from being cut off.
 - Footprints at rot=0, from pad 1. To the right: resistor 4, diode 3, film 2, ceramic, electrolytic and led 1. Downwards: to92 has its three pads in
   one column, one apart (2,3 2,4 2,5); dip8 has pads 1 to 4 down one column and 5 to 8 up the column three to the right. rot=90 is a quarter turn
-  clockwise: right becomes down, and down becomes left. A two-pin part may be any length along a row or column.
+  clockwise: right becomes down, and down becomes left. rot=180 swaps the two ends of a resistor. A two-pin part may be any length along a row or column.
 - onboard= in the first line says which controls are soldered to the board: pots, jacks and dc joined by +, or none. Ask get_board_parts with the same
   onboard: the parts and pads change with it.`,
   enclosure: `Enclosure (.enclosure): the box, the board in it, and the panel. It holds choices only, so a file of four lines is complete.
