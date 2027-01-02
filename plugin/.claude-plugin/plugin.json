@@ -8,7 +8,7 @@
   "repository": "https://github.com/vessel-dsp/mcp",
   "license": "MIT",
   "keywords": ["guitar", "pedal", "circuit", "electronics", "audio", "schematic"],
-  "icon": "./icon.png",
+  "icon": "./.claude-plugin/icon.png",
   "documentationUrl": "https://github.com/vessel-dsp/mcp#readme",
   "supportUrl": "https://github.com/vessel-dsp/mcp/issues",
   "privacyPolicyUrl": "https://vesseldsp.com/privacy",
