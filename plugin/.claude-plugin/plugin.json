@@ -13,7 +13,6 @@
   "supportUrl": "https://github.com/vessel-dsp/mcp/issues",
   "privacyPolicyUrl": "https://vesseldsp.com/privacy",
   "termsOfServiceUrl": "https://vesseldsp.com/terms",
-  "network": { "hosts": ["api.vesseldsp.com", "registry.npmjs.org"] },
   "userConfig": {
     "api_key": {
       "type": "string",
