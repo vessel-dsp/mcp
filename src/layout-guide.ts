@@ -15,6 +15,8 @@ Rules for every board:
 - Every part and every pad must be on the board once. Knobs, jacks, switches and LEDs in the box are pads, not parts.
 - Write no NET lines and no picture rows or maps: they are worked out from the circuit and the board. The record beside the file (.json) is
   written for you too.
+- Keep the board small enough for its box. A 1590B, the usual one, takes up to 21 x 22 holes, either way round, and a 1590BB up to 34 x 30. Do not put
+  all the parts in one long line: use several short rows. If a circuit needs more room, say so and name the larger box. The check does not say when a board is too big for the box.
 - One lead or wire in a hole. Two nets must not touch. Every net must be joined.
 - In a name or value, write a space as %20, a comma as %2C, a colon as %3A, an equals sign as %3D and a percent sign as %25.
 - No problems from the check means the board matches the circuit by the editor's rules. It does not mean that the pedal was built and works.`;

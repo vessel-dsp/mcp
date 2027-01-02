@@ -1,7 +1,7 @@
 {
   "name": "vessel-dsp",
   "displayName": "Vessel DSP",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Design a guitar pedal with AI: check the circuit, hear it in the browser, then lay out its board.",
   "author": { "name": "Vessel DSP", "url": "https://vesseldsp.com" },
   "homepage": "https://vesseldsp.com",
@@ -25,7 +25,7 @@
   "mcpServers": {
     "vessel-dsp": {
       "command": "npx",
-      "args": ["-y", "@vessel-dsp/mcp@0.5.1"],
+      "args": ["-y", "@vessel-dsp/mcp@0.6.0"],
       "env": { "VESSEL_DSP_API_KEY": "${user_config.api_key}" }
     }
   }

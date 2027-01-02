@@ -8,12 +8,12 @@
     "url": "https://github.com/vessel-dsp/mcp",
     "source": "github"
   },
-  "version": "0.5.1",
+  "version": "0.6.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@vessel-dsp/mcp",
-      "version": "0.5.1",
+      "version": "0.6.0",
       "transport": { "type": "stdio" },
       "environmentVariables": [
         {
